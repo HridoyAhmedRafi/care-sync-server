@@ -6,9 +6,9 @@ Express API server for CareSync, a healthcare appointment booking and telehealth
 
 ## Current development phase
 
-Phase 3 — Authentication Foundation (complete; awaiting approval before Phase 4).
+Phase 5 — Catalog & Discovery (complete; awaiting approval before Phase 6).
 
-Repository state: Server foundation and authentication are implemented and verified. No booking, payment, or other business feature modules implemented yet.
+Repository state: Server foundation, authentication, departments, provider profiles, admin verification workflow, public catalog discovery, and ImgBB profile-image upload utility are implemented and verified. Seeded 6 default departments. No booking, schedules/slots, payments, prescriptions, or AI modules implemented yet.
 
 ## Completed tasks
 
@@ -83,8 +83,66 @@ Repository state: Server foundation and authentication are implemented and verif
 - `src/app.ts`, `src/server.ts`, `src/routes/index.ts`
 - `PROGRESS.md`
 
+### Phase 5 — Catalog & Discovery
+- **Departments**:
+  - Added department module (`src/modules/department/`): `department.interface.ts`, `department.model.ts`, `department.validation.ts`, `department.service.ts`, `department.controller.ts`, `department.admin.controller.ts`, `department.route.ts`.
+  - Collection `departments`: `{ _id, name, nameKey, slug, description, icon, isActive, createdAt, updatedAt }`; unique indexes on `slug` and normalized `nameKey` prevent duplicate departments; `isActive` index.
+  - Admin CRUD: list all/filter by `status=active|inactive|all`, create, update (name/slug uniqueness checks), delete (blocked with conflict if referenced by any provider), activate/deactivate via update. Public list returns only active departments with real `doctorCount` and `clinicCount` computed from approved+active providers.
+  - Seed script `src/scripts/seed-departments.ts` (`npm run seed:departments`) idempotently creates initial departments: Cardiology, Neurology, Pediatrics, Dermatology, Orthopedics, General Medicine. Seeded in local DB (6 departments).
+- **Provider profiles & verification**:
+  - Added provider module (`src/modules/provider/`): `provider.interface.ts`, `provider.model.ts`, `provider.validation.ts`, `provider.service.ts`, `provider.controller.ts`, `provider.admin.controller.ts`, `provider.operator.controller.ts`, `provider.route.ts`.
+  - Collection `providers`: `{ _id, ownerId, providerType ("doctor"|"clinic"), name, slug, image, bio, departmentIds (first = primary specialty), qualifications, licenseNumber, experienceYears, consultationFee, location, address, consultationModes, clinicId, documentUrls, verificationStatus ("pending"|"approved"|"rejected"|"suspended"), rejectionReason, isActive, verifiedAt, verifiedBy, suspendedAt, statusHistory, createdAt, updatedAt }`.
+  - Indexes (`src/config/indexes.ts`, run via `ensureIndexes()` on server startup): unique provider `slug`, unique `ownerId`; compound public-discovery indexes on `{providerType, verificationStatus, isActive}` combined with `departmentIds`, `location`, `consultationFee`, `experienceYears`, `createdAt`; admin queue index `{verificationStatus, updatedAt}`; `clinicId` affiliation index.
+  - Operator profile endpoints (auth + `operator` role): `GET /api/v1/operator/profile`, `POST /api/v1/operator/profile` (create -> pending, inactive), `PATCH /api/v1/operator/profile` (own profile only; strict Zod schemas reject ownerId/verificationStatus/isActive injection; providerType immutable after create; editing verification-relevant fields on an approved profile resets to pending/inactive; rejected profile update resets to pending), `POST /api/v1/operator/profile/submit` (resubmit rejected profile).
+  - Admin provider endpoints (auth + `admin` role): `GET /api/v1/admin/providers?status=...`, `GET /api/v1/admin/providers/:id`, `PATCH /api/v1/admin/providers/:id/approve`, `PATCH /api/v1/admin/providers/:id/reject` (required reason), `PATCH /api/v1/admin/providers/:id/suspend`, `PATCH /api/v1/admin/providers/:id/reactivate`. Status changes recorded in `statusHistory` with timestamps and admin actor; provider status synced with owner user `approvalStatus`; existing operator approve/reject endpoints also sync provider status.
+  - Public visibility requires `verificationStatus: "approved"` AND `isActive: true`. Public DTO hides owner, license number and document URLs; clinic DTO includes `doctorCount`; clinic detail returns affiliated public doctors.
+- **Public discovery API**:
+  - `GET /api/v1/doctors` and `GET /api/v1/clinics` — verified+active listings with compound filters `q`, `department` (slug, matches `departmentIds`), `location`, `minFee`, `maxFee`, `providerType`; whitelisted sorting `relevance|fee_asc|fee_desc|experience|newest`; server-side pagination via `.skip()`/`.limit()` with metadata `{ total, page, pageSize, totalPages }`; pagination validated and capped (`pageSize` default 9, max 24); regex inputs escaped to prevent query injection.
+  - `GET /api/v1/doctors/:id`, `GET /api/v1/clinics/:id` — public detail for approved+active providers; unapproved/suspended hidden as not found.
+  - `GET /api/v1/departments` — active departments with real counts.
+  - `GET /api/v1/featured/specialists?limit=1..12` — featured approved+active specialists.
+  - `GET /api/v1/providers/locations` — distinct public locations for filter UI.
+- **ImgBB image upload**:
+  - Added `src/lib/imgbb.ts` and upload module (`src/modules/upload/`): `GET /api/v1/uploads/status` (auth required) reports `{ configured: boolean }`; `POST /api/v1/uploads/image` (auth required) validates base64 data URL (`png/jpeg/webp/gif`, max 5 MB), uploads profile/avatar images to ImgBB using server-side `IMGBB_API_KEY`, returns 503 when key unset. Private medical/license documents are intentionally not uploaded to ImgBB; providers store document URLs via a storage abstraction field.
+  - Added optional `IMGBB_API_KEY` to env validation and `.env.example` (server-side only).
+- **Shared utilities**: `src/utils/objectId.ts`, `src/utils/pagination.ts`, `src/utils/validate.ts`; `src/server.ts` calls `ensureIndexes()` after DB connect; `src/routes/index.ts` wires departments, uploads and public provider routes.
+- **Commits (Phase 5)** — all pushed to `origin main`:
+  - `45389ef` — `feat: add department management and catalog indexes`
+  - `17c6e14` — `feat: add provider profiles, verification workflow and discovery API`
+  - `9442f5f` — `feat: add ImgBB image upload utility and wire catalog routes`
+  - (docs commit for this `PROGRESS.md` update)
+
+### Changed / created files (Phase 5)
+- `package.json` (added `seed:departments` script), `.env.example`
+- `src/config/env.ts`, `src/config/indexes.ts` (new)
+- `src/lib/imgbb.ts` (new)
+- `src/utils/objectId.ts`, `src/utils/pagination.ts`, `src/utils/validate.ts` (new)
+- `src/modules/department/` (new): `department.interface.ts`, `department.model.ts`, `department.validation.ts`, `department.service.ts`, `department.controller.ts`, `department.admin.controller.ts`, `department.route.ts`
+- `src/modules/provider/` (new): `provider.interface.ts`, `provider.model.ts`, `provider.validation.ts`, `provider.service.ts`, `provider.controller.ts`, `provider.admin.controller.ts`, `provider.operator.controller.ts`, `provider.route.ts`
+- `src/modules/upload/` (new): `upload.validation.ts`, `upload.controller.ts`, `upload.route.ts`
+- `src/modules/admin/admin.route.ts`, `admin.controller.ts`, `admin.service.ts` (provider routes + operator status sync)
+- `src/modules/operator/operator.route.ts` (provider profile routes)
+- `src/scripts/seed-departments.ts` (new)
+- `src/routes/index.ts`, `src/server.ts`
+- `PROGRESS.md`
+
 ## Verification results
 
+### Phase 5
+- `npm run typecheck` — passed.
+- `npm run build` — passed.
+- `npm run seed:departments` — created 6 initial departments (idempotent).
+- Server API smoke test (`phase5-server-test.mjs`) — 92/92 checks passed, covering:
+  - department public list with real counts, admin CRUD, duplicate name/slug rejection, referenced-department delete blocked, activate/deactivate;
+  - operator profile create/update ownership, immutable providerType, injection rejection (ownerId/verificationStatus/isActive), rejected-profile update/resubmit flow, verification-field edit resetting approved profile to pending;
+  - admin provider queue/detail, approve/reject with reason, suspend/reactivate, status history/timestamps, owner user `approvalStatus` sync, RBAC denials (patient/operator/unauthenticated) and 401/403 responses;
+  - public doctors/clinics listing and details, compound filters (department/location/fee/q/providerType), sorting (fee asc/desc, experience, newest, relevance), server-side pagination metadata, invalid/oversized pagination validation, unapproved/suspended providers hidden, public DTO hides private license/documents, clinic detail associated doctors, featured specialists, provider locations, upload status/image validation and 503 when ImgBB unconfigured;
+  - cleanup removed only temporary test users/providers; remaining DB state: 3 pre-existing users, 0 providers, 6 seeded departments.
+- Local server on `http://localhost:5000`: `GET /api/v1/departments` returns `200`; `GET /api/v1/featured/specialists` returns `200`; health check connected.
+- Client-side headless Chrome UI smoke test verified all Phase 5 pages/actions against this server (details in client `PROGRESS.md`).
+- Test data cleanup — only Phase 5 temporary records removed; pre-existing accounts untouched.
+
+### Phase 3 (historical)
 - `npm run typecheck` — passed.
 - `npm run build` — passed; compiled output in `dist/`.
 - MongoDB connection — verified `connected=true` against `care-sync-db` (credentials not printed).
@@ -111,20 +169,24 @@ Repository state: Server foundation and authentication are implemented and verif
 
 ## Pending tasks
 
-- Phase 4 (awaiting approval): business feature modules per approved roadmap — doctors, departments, clinics, slots, appointments, prescriptions, payments, reviews, analytics, ai-assistant. Do not start automatically.
+- Await approval for Phase 6: booking, schedules/slots, atomic double-booking prevention, payments/Stripe Checkout + webhooks, prescriptions, patient appointment history, reviews, analytics, AI assistant. Do not start automatically.
 - Configure real Google OAuth credentials and test the full Google consent/callback round-trip in a browser (callback URL to register in Google Cloud Console: `http://localhost:5000/api/auth/callback/google` for local dev).
-- Implement Stripe Checkout + webhook verification, ImgBB upload integration, Gemini backend proxy, business collection indexes, tests, Render/Vercel deployment configs.
+- Configure `IMGBB_API_KEY` in server `.env` to enable profile/avatar image uploads (upload utility and UI fallback already implemented; private documents must use a separate private storage abstraction, not ImgBB).
+- Configure production private document storage (e.g., S3/Cloudinary signed URLs) if/when license document uploads are added; Phase 5 stores admin/operator-supplied document URLs.
+- Add automated test framework/CI tests and Render/Vercel deployment configs.
 
 ## Known issues
 
 - Google OAuth credentials are not set in local `.env`; the server reports `google: false` and the client disables the Google login button until `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are provided.
+- `IMGBB_API_KEY` is not set in local `.env`; `GET /api/v1/uploads/status` reports `configured: false` and `POST /api/v1/uploads/image` returns `503`. The client operator profile form falls back to entering an image URL.
 - Local `.env` contains a generated `BETTER_AUTH_SECRET`; production must set its own strong secret. Never commit `.env`.
-- `npm test` is still the default failing script; no automated test framework configured yet (verification was performed with ad-hoc scripts).
-- Server now requires `MONGODB_URI` at startup because Better Auth needs MongoDB; health check will not start without a database connection.
-- Admin account must be created by running `npm run seed:admin` with `ADMIN_EMAIL`/`ADMIN_PASSWORD` env vars set; no default admin exists in a fresh database.
+- `npm test` is still the default failing script; no automated test framework configured yet (verification was performed with ad-hoc scripts, including a 92-check Phase 5 API smoke test and client headless-browser UI test).
+- Server requires `MONGODB_URI` at startup because Better Auth needs MongoDB; health check will not start without a database connection.
+- Admin account must be created by running `npm run seed:admin` with `ADMIN_EMAIL`/`ADMIN_PASSWORD` env vars set; no default admin exists in a fresh database. Default departments are seeded with `npm run seed:departments`.
 - Email verification and password reset are intentionally not implemented (per project decision).
 - Better Auth's built-in password-reset endpoints exist but are unconfigured (no email sender); do not rely on them.
 - CORS/trusted origins allow only origins in `CLIENT_URL`; add the production Vercel domain (comma-separated) when deploying.
+- Provider document URLs are stored as supplied URLs only; no private file storage/upload pipeline exists yet. Never send license documents to public ImgBB.
 
 ## Important architectural decisions
 
@@ -136,7 +198,11 @@ Repository state: Server foundation and authentication are implemented and verif
 - Client authenticates via Better Auth session cookie to obtain a short-lived JWT from `GET /api/auth/token`, then sends `Authorization: Bearer <jwt>` to `/api/v1/*`.
 - Express verifies JWT against Better Auth JWKS, validates the session still exists (logout revokes immediately), and loads fresh user role/approval status from MongoDB before RBAC checks.
 - Roles: `admin`, `operator`, `user`. Public signup maps Patient → `user` and Doctor/Clinic → `operator` with `approvalStatus: "pending"`; admin only via seed script.
-- Unapproved/rejected operators cannot access restricted operator routes; admin approves/rejects via `/api/v1/admin/operators`.
+- Unapproved/rejected operators cannot access restricted operator routes; admin approves/rejects via `/api/v1/admin/operators`. Phase 5 adds provider profiles: operators manage only their own profile (`/api/v1/operator/profile*`), provider type is not an auth role, and only admins approve/reject/suspend/reactivate providers (`/api/v1/admin/providers/*`).
+- Public visibility rule: only providers with `verificationStatus: "approved"` AND `isActive: true` appear in public doctor/clinic/featured endpoints; public DTOs never expose owner, license number, or private document URLs. Admin review actions sync provider status to owner user `approvalStatus` and append to `statusHistory`.
+- Department deletion is blocked if any provider references the department; department name/slug uniqueness enforced by unique indexes plus service checks. Public discovery uses escaped regex filters, whitelisted sort fields, validated pagination (`pageSize` max 24), and compound indexes.
+- ImgBB is used only for profile/avatar images; API key is server-side (`IMGBB_API_KEY`) and never exposed. Private medical/license documents must never be uploaded to public ImgBB — store document URLs via a storage abstraction field (`documentUrls`).
+- Provider verification-relevant edits on an approved profile reset it to `pending`/inactive; editing only non-sensitive fields (e.g. fee/location/bio) keeps approval. Rejected profiles can be updated/resubmitted via `POST /api/v1/operator/profile/submit`.
 - Temporary slot hold not required; double-booking prevention mandatory (atomic slot claim + unique constraints) in later phases.
 - Stripe Checkout + backend webhook verification (test mode); no SSLCommerz.
 - ImgBB for image hosting; API keys server-side only.
@@ -147,14 +213,14 @@ Repository state: Server foundation and authentication are implemented and verif
 
 ## Next recommended task
 
-Await approval to start Phase 4 (business feature modules). On approval, begin with doctors/departments/clinics and slot/appointment models with atomic double-booking prevention, using the established modular pattern and RBAC middleware. Do not start until approved.
+Await approval to start Phase 6 (booking, schedules/slots, double-booking prevention, payments/Stripe, prescriptions, patient appointment history, AI assistant, analytics). Do not start until approved. When approved, begin with doctor schedule/slot models and atomic appointment booking with unique constraints, using the established modular pattern, Zod validation, RBAC middleware, and indexes.
 
 ## Development notes for another AI coding agent
 
 - Work only inside `care-sync-server` for server tasks; client lives in `../care-sync-client`.
-- Read `PROGRESS.md` first; check `git status` and preserve uncommitted work. No commits unless explicitly asked.
+- Read `PROGRESS.md` first; check `git status` and preserve uncommitted work. For each meaningful milestone: verify, review `git status`/staged diff, conventional commit, push to `origin main`, confirm push status; never force-push.
 - Never print/read `.env` secrets or commit env files. Use `.env.example` for variable names.
-- Scripts: `npm run dev`, `npm run build`, `npm run start`, `npm run typecheck`, `npm run seed:admin`.
+- Scripts: `npm run dev`, `npm run build`, `npm run start`, `npm run typecheck`, `npm run seed:admin`, `npm run seed:departments`.
 - Relative imports in TS use `.js` extensions (`NodeNext` ESM); build output is ESM in `dist/`, start with `node dist/server.js`.
 - Follow modular architecture; controllers thin, services own business logic/ownership checks, model files use native MongoDB driver.
 - Use `ApiError`, `asyncHandler`, and `sendSuccess` helpers for consistent responses/errors.
