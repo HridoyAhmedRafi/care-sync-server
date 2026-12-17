@@ -4,11 +4,13 @@ import {
   disconnectDatabase,
   getMongoClient,
 } from "./config/database.js";
+import { ensureIndexes } from "./config/indexes.js";
 import { env } from "./config/env.js";
 import { createAuth } from "./lib/auth.js";
 
 async function bootstrap(): Promise<void> {
   const db = await connectDatabase();
+  await ensureIndexes();
   const auth = createAuth(db, getMongoClient());
 
   const app = createApp(auth);

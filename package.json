@@ -9,6 +9,7 @@
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "seed:admin": "tsx src/scripts/seed-admin.ts",
+    "seed:departments": "tsx src/scripts/seed-departments.ts",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
