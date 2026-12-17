@@ -16,6 +16,10 @@ import {
   rejectAdminProvider,
   suspendAdminProvider,
 } from "../provider/provider.admin.controller.js";
+import {
+  getAdminAppointmentById,
+  getAdminAppointments,
+} from "../appointment/appointment.admin.controller.js";
 
 export const adminRouter = Router();
 
@@ -36,3 +40,6 @@ adminRouter.patch("/providers/:id/approve", asyncHandler(approveAdminProvider));
 adminRouter.patch("/providers/:id/reject", asyncHandler(rejectAdminProvider));
 adminRouter.patch("/providers/:id/suspend", asyncHandler(suspendAdminProvider));
 adminRouter.patch("/providers/:id/reactivate", asyncHandler(reactivateAdminProvider));
+
+adminRouter.get("/appointments", asyncHandler(getAdminAppointments));
+adminRouter.get("/appointments/:id", asyncHandler(getAdminAppointmentById));

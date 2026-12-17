@@ -15,6 +15,20 @@ import {
   submitOperatorProviderProfile,
   updateOperatorProviderProfile,
 } from "../provider/provider.operator.controller.js";
+import {
+  blockOperatorSlot,
+  getOperatorSlots,
+  patchOperatorSlot,
+  postOperatorSlot,
+  postOperatorSlotsBulk,
+  removeOperatorSlot,
+  unblockOperatorSlot,
+} from "../slot/slot.operator.controller.js";
+import {
+  getOperatorAppointmentById,
+  getOperatorAppointments,
+  patchOperatorAppointmentStatus,
+} from "../appointment/appointment.operator.controller.js";
 
 export const operatorRouter = Router();
 
@@ -33,3 +47,40 @@ operatorRouter.get("/profile", asyncHandler(getOperatorProviderProfile));
 operatorRouter.post("/profile", asyncHandler(createOperatorProviderProfile));
 operatorRouter.patch("/profile", asyncHandler(updateOperatorProviderProfile));
 operatorRouter.post("/profile/submit", asyncHandler(submitOperatorProviderProfile));
+
+// Slot management and appointment queue require an approved operator account.
+operatorRouter.get("/slots", requireApprovedOperator, asyncHandler(getOperatorSlots));
+operatorRouter.post("/slots", requireApprovedOperator, asyncHandler(postOperatorSlot));
+operatorRouter.post(
+  "/slots/bulk",
+  requireApprovedOperator,
+  asyncHandler(postOperatorSlotsBulk),
+);
+operatorRouter.patch("/slots/:id", requireApprovedOperator, asyncHandler(patchOperatorSlot));
+operatorRouter.delete("/slots/:id", requireApprovedOperator, asyncHandler(removeOperatorSlot));
+operatorRouter.patch(
+  "/slots/:id/block",
+  requireApprovedOperator,
+  asyncHandler(blockOperatorSlot),
+);
+operatorRouter.patch(
+  "/slots/:id/unblock",
+  requireApprovedOperator,
+  asyncHandler(unblockOperatorSlot),
+);
+
+operatorRouter.get(
+  "/appointments",
+  requireApprovedOperator,
+  asyncHandler(getOperatorAppointments),
+);
+operatorRouter.get(
+  "/appointments/:id",
+  requireApprovedOperator,
+  asyncHandler(getOperatorAppointmentById),
+);
+operatorRouter.patch(
+  "/appointments/:id/status",
+  requireApprovedOperator,
+  asyncHandler(patchOperatorAppointmentStatus),
+);

@@ -1,5 +1,7 @@
+import { appointmentsCollection } from "../modules/appointment/appointment.model.js";
 import { departmentsCollection } from "../modules/department/department.model.js";
 import { providersCollection } from "../modules/provider/provider.model.js";
+import { slotsCollection } from "../modules/slot/slot.model.js";
 
 /**
  * Creates catalog indexes required for uniqueness, ownership lookups and the
@@ -64,5 +66,40 @@ export async function ensureIndexes(): Promise<void> {
       name: "provider_admin_queue",
     },
     { key: { clinicId: 1 }, name: "provider_clinic_affiliation" },
+  ]);
+
+  await slotsCollection().createIndexes([
+    {
+      key: { providerId: 1, date: 1, startMinutes: 1 },
+      name: "uniq_slot_provider_date_start",
+      unique: true,
+    },
+    {
+      key: { providerId: 1, status: 1, startAt: 1 },
+      name: "slot_provider_status_time",
+    },
+    {
+      key: { providerId: 1, date: 1, status: 1 },
+      name: "slot_provider_date_status",
+    },
+    { key: { ownerId: 1, startAt: 1 }, name: "slot_owner_time" },
+  ]);
+
+  await appointmentsCollection().createIndexes([
+    { key: { code: 1 }, name: "uniq_appointment_code", unique: true },
+    {
+      key: { patientId: 1, startAt: -1 },
+      name: "appointment_patient_time",
+    },
+    {
+      key: { providerId: 1, startAt: 1 },
+      name: "appointment_provider_time",
+    },
+    {
+      key: { providerId: 1, status: 1, startAt: 1 },
+      name: "appointment_provider_status_time",
+    },
+    { key: { slotId: 1 }, name: "appointment_slot" },
+    { key: { status: 1, startAt: 1 }, name: "appointment_status_time" },
   ]);
 }

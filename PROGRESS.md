@@ -6,9 +6,9 @@ Express API server for CareSync, a healthcare appointment booking and telehealth
 
 ## Current development phase
 
-Phase 5 — Catalog & Discovery (complete) + Global Image Upload System enforcement (complete; awaiting approval before Phase 6).
+Phase 6 — Slots & Appointment Booking (complete; awaiting approval before Phase 7).
 
-Repository state: Server foundation, authentication, departments, provider profiles, admin verification workflow, public catalog discovery, and ImgBB profile-image upload utility are implemented and verified. Global image upload system enforcement now requires an uploaded image on provider profile creation/submission and reports upload unavailability without URL fallback. Seeded 6 default departments. No booking, schedules/slots, payments, prescriptions, or AI modules implemented yet.
+Repository state: Server foundation, authentication, departments, provider profiles, admin verification workflow, public catalog discovery, ImgBB profile-image upload utility, slot management, public doctor availability, atomic appointment booking, patient appointment history/cancellation, operator appointment queue, and admin appointment oversight are implemented and verified. Seeded 6 default departments. Payments/Stripe, prescriptions, reviews, analytics, and AI modules are not implemented yet.
 
 ## Completed tasks
 
@@ -138,7 +138,60 @@ Repository state: Server foundation, authentication, departments, provider profi
 - `src/routes/index.ts`, `src/server.ts`
 - `PROGRESS.md`
 
+### Phase 6 — Slots & Appointment Booking
+- **Date/time utilities** (`src/utils/dateTime.ts`): strict `YYYY-MM-DD` and `HH:MM` parsing, `buildLocalDateTime`, `addDaysToDateString`, `differenceInDays`.
+- **Slots module** (`src/modules/slot/`: `slot.interface.ts`, `slot.model.ts`, `slot.validation.ts`, `slot.service.ts`, `slot.controller.ts`, `slot.operator.controller.ts`, `slot.route.ts`):
+  - Collection `slots`: `{ _id, providerId, date, startTime, endTime, startMinutes, endMinutes, startAt, endAt, consultationFee, mode ("in-person"|"online"), status ("available"|"booked"|"blocked"), appointmentId, createdAt, updatedAt }`.
+  - Public endpoints: `GET /api/v1/doctors/:id/availability?from=&to=` (approved+active doctors only, up to 31-day range, returns per-date `totalSlots`/`availableSlots`), `GET /api/v1/doctors/:id/slots?date=` (time, fee, mode, clinic, availability; no patient/appointment/owner data).
+  - Operator endpoints (auth + operator role + `requireApprovedOperator`, provider derived from session, never from client payload): `GET /api/v1/operator/slots` (scope upcoming/previous/all, status, date, pagination), `POST /api/v1/operator/slots`, `POST /api/v1/operator/slots/bulk`, `PATCH /api/v1/operator/slots/:id`, `DELETE /api/v1/operator/slots/:id`, `PATCH /api/v1/operator/slots/:id/block`, `PATCH /api/v1/operator/slots/:id/unblock`.
+  - Validation/ownership: only approved+active providers may create bookable slots; strict Zod schemas reject client owner/provider IDs; invalid dates/times, past slots, mode not offered by provider rejected; duplicate/overlapping slots for the same provider rejected (`409`) via service overlap pre-check and unique index; operators cannot edit/delete/block another provider's slot (hidden as `404`); booked slots cannot be edited/deleted/blocked; past slots cannot be edited/deleted/blocked; bulk creation validates intra-batch and existing overlaps and rolls back the whole batch on failure.
+- **Appointments module** (`src/modules/appointment/`: `appointment.interface.ts`, `appointment.model.ts`, `appointment.validation.ts`, `appointment.service.ts`, `appointment.controller.ts`, `appointment.operator.controller.ts`, `appointment.admin.controller.ts`, `appointment.route.ts`):
+  - Collection `appointments`: `{ _id, code, slotId, patientId, providerId, departmentId, clinicId, provider snapshot (id/name/slug/providerType/image), department snapshot, clinic snapshot, patient snapshot (id/name/email/image), date, startTime, endTime, startAt, endAt, mode, consultationFee, status, statusHistory, cancelledAt, cancelledBy, cancellationReason, createdAt, updatedAt }`.
+  - Patient endpoints (auth + `user` role): `GET /api/v1/appointments` (scope upcoming/past/all, status, pagination; own appointments only), `POST /api/v1/appointments` (body only `slotId`; patient identity from session; fee/mode/provider snapshotted from slot; strict schema rejects client patientId/provider/fee), `GET /api/v1/appointments/:id` (own only), `PATCH /api/v1/appointments/:id/cancel` (own only; eligible statuses; cancellation reason optional).
+  - Operator endpoints (auth + approved operator, own provider only): `GET /api/v1/operator/appointments` (scope, status, date, `q` search by appointment code or patient name/email, pagination), `GET /api/v1/operator/appointments/:id`, `PATCH /api/v1/operator/appointments/:id/status`.
+  - Admin endpoints (auth + admin): `GET /api/v1/admin/appointments` (filters status, providerId, provider name, patientId, patient name/email, date, `q` code search, pagination), `GET /api/v1/admin/appointments/:id` (detail + status history, minimal sensitive data).
+- **Booking & double-booking prevention**:
+  - Appointment code `CS-YYYYMMDD-XXXXXXXX` with unique index; insert retries on duplicate code.
+  - Atomic slot claim: conditional `findOneAndUpdate` on `slots` requiring `status: "available"`, `appointmentId: null`, `startAt > now`, setting `status: "booked"` and `appointmentId`; slot ref rolled back if appointment insert fails. Concurrent booking requests for the same slot yield exactly one `201` and one `409`.
+  - No temporary holds, no `held` status, no hold expiration/TTL cleanup.
+  - Cancellation (patient or operator) atomically updates appointment to `cancelled` and releases the slot (`appointmentId` matches, `status: "booked"`) to `available` when still in the future, otherwise `blocked`; released future slots can be rebooked.
+- **Status workflows**:
+  - Slot statuses: `available | booked | blocked`.
+  - Appointment statuses: `pending | confirmed | in-progress | completed | cancelled | no-show`; new bookings start `pending`.
+  - Operator transitions (conditional update on allowed source statuses): `confirmed ← pending`; `in-progress ← pending|confirmed`; `completed ← in-progress`; `cancelled ← pending|confirmed` (requires/allows optional note/reason, releases slot); `no-show ← pending|confirmed`; invalid transitions return `400`. Completed/cancelled/no-show appointments are terminal.
+  - Patient cancellation allowed for own future `pending`/`confirmed` appointments; completed appointments cannot be cancelled.
+- **Indexes** (`src/config/indexes.ts`, created on startup via `ensureIndexes()`):
+  - `slots`: unique `uniq_slot_provider_date_start` on `{providerId, date, startMinutes}`; `slot_provider_status_time` on `{providerId, status, startAt}`; `slot_provider_date_status` on `{providerId, date, status}`; `slot_owner_time` on `{providerId, startAt}`.
+  - `appointments`: unique `uniq_appointment_code` on `{code}`; `appointment_patient_time` on `{patientId, startAt}`; `appointment_provider_time` on `{providerId, startAt}`; `appointment_provider_status_time` on `{providerId, status, startAt}`; `appointment_slot` on `{slotId}`; `appointment_status_time` on `{status, startAt}`.
+- **Routing**: wired slot/appointment routes in `src/routes/index.ts`, `src/modules/operator/operator.route.ts`, `src/modules/admin/admin.route.ts`.
+- **Explicitly excluded from Phase 6**: Stripe Checkout, webhooks, card data, paid status, payment history/receipts (architecture remains compatible with Phase 7).
+
+### Changed / created files (Phase 6)
+- `src/utils/dateTime.ts` (new)
+- `src/modules/slot/` (new): `slot.interface.ts`, `slot.model.ts`, `slot.validation.ts`, `slot.service.ts`, `slot.controller.ts`, `slot.operator.controller.ts`, `slot.route.ts`
+- `src/modules/appointment/` (new): `appointment.interface.ts`, `appointment.model.ts`, `appointment.validation.ts`, `appointment.service.ts`, `appointment.controller.ts`, `appointment.operator.controller.ts`, `appointment.admin.controller.ts`, `appointment.route.ts`
+- `src/config/indexes.ts`, `src/routes/index.ts`, `src/modules/operator/operator.route.ts`, `src/modules/admin/admin.route.ts`
+- `PROGRESS.md`
+
 ## Verification results
+
+### Phase 6
+- `npm run typecheck` — passed.
+- `npm run build` — passed.
+- API + concurrency test harness (`phase6-server-test.mjs`) — **92/92 checks passed**, covering:
+  - existing health/departments/public doctors endpoints still work;
+  - RBAC: unauthenticated `401`, patient denied operator/admin routes `403`, operator denied patient/admin routes `403`, operator denied booking `403`, pending/unapproved provider cannot create slots, existing operator dashboard still works;
+  - individual slot create, duplicate and overlapping rejection `409`, invalid date/time/past rejection `400`, client-supplied providerId/fee/patientId rejected by strict schemas `400`, mode not offered rejected `400`;
+  - bulk slot creation, intra-batch overlap rejection, batch rollback leaving no partial slots, overlap with existing slot rejected;
+  - ownership isolation: other operator cannot edit/delete/block another provider's slot (`404`); edit/block/unblock/delete eligible future slots; booked slots cannot be edited/deleted/blocked (`409`);
+  - public availability counts and public slots time/fee/mode/availability with no private fields; clinic/non-doctor public slots rejected `404`; invalid public date rejected `400`;
+  - patient booking success `201`, snapshot of provider fee/mode and session patient identity, stored patientId equals session user; booked slot publicly unavailable without patient info; booking booked slot rejected `409`;
+  - simultaneous booking race: exactly one `201` and one `409`, leaving exactly one appointment and one booked slot reference;
+  - patient isolation: each patient sees only own appointments; other patient cannot view/cancel (`404`); patient cancellation releases slot to `available` and released slot can be rebooked;
+  - operator queue own-provider isolation (clinic cannot see doctor appointments `404`), minimal patient summary, search by code and patient name, filters by status/date;
+  - status transitions: valid `pending→confirmed→in-progress→completed`, direct `pending→in-progress`, `pending→no-show`; invalid `pending→completed`, `completed→cancelled`, `no-show→confirmed` rejected `400`; completed appointment cannot be cancelled by patient and keeps slot booked; operator cancellation releases slot;
+  - admin oversight: list all appointments, filters by provider/patient/date/status, detail with history, search by code; existing public doctor detail/search and admin provider listing still work.
+- Test cleanup removed only temporary users/providers/slots/appointments; existing DB records (seeded users, departments, providers) were not deleted or reset. No Git commits/pushes performed.
 
 ### Global Image Upload System
 - `npm run typecheck` — passed.
@@ -198,7 +251,7 @@ Repository state: Server foundation, authentication, departments, provider profi
 
 ## Pending tasks
 
-- Await approval for Phase 6: booking, schedules/slots, atomic double-booking prevention, payments/Stripe Checkout + webhooks, prescriptions, patient appointment history, reviews, analytics, AI assistant. Do not start automatically.
+- Await approval for Phase 7: payments (Stripe Checkout + webhooks), prescriptions, reviews, analytics/earnings, AI assistant. Do not start automatically.
 - Configure real Google OAuth credentials and test the full Google consent/callback round-trip in a browser (callback URL to register in Google Cloud Console: `http://localhost:5000/api/auth/callback/google` for local dev).
 - ImgBB uploads are configured in local server `.env` with a non-empty `IMGBB_API_KEY` (value never printed/committed); after restarting the local server to reload `.env`, `GET /api/v1/uploads/status` reports `configured: true` for authenticated users and `401` unauthenticated. Production must set `IMGBB_API_KEY` on Render and restart after env changes. There is no manual image URL fallback: if unconfigured, uploads return `503` with an unavailable message and provider profile creation/submission without an uploaded image is rejected.
 - Configure production private document storage (e.g., S3/Cloudinary signed URLs) if/when license document uploads are added; Phase 5 stores admin/operator-supplied document URLs.
@@ -209,7 +262,7 @@ Repository state: Server foundation, authentication, departments, provider profi
 - Google OAuth credentials are not set in local `.env`; the server reports `google: false` and the client disables the Google login button until `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are provided.
 - ImgBB uploads are configured locally (non-empty `IMGBB_API_KEY` in `.env`; authenticated `GET /api/v1/uploads/status` returns `configured: true` after server restart). Real ImgBB upload requests were exercised during the global image upload verification. If the key is removed or the server is not restarted after changing `.env`, status reports `configured: false`, `POST /api/v1/uploads/image` returns `503`, and the client shows an upload error with no manual URL fallback; provider profile creation/submission requires an uploaded image.
 - Local `.env` contains a generated `BETTER_AUTH_SECRET`; production must set its own strong secret. Never commit `.env`.
-- `npm test` is still the default failing script; no automated test framework configured yet (verification was performed with ad-hoc scripts, including a 92-check Phase 5 API smoke test and client headless-browser UI test).
+- `npm test` is still the default failing script; no automated test framework configured yet (verification was performed with ad-hoc scripts, including a 92-check Phase 5 API smoke test, a 92-check Phase 6 API/concurrency smoke test and client headless-browser UI tests).
 - Server requires `MONGODB_URI` at startup because Better Auth needs MongoDB; health check will not start without a database connection.
 - Admin account must be created by running `npm run seed:admin` with `ADMIN_EMAIL`/`ADMIN_PASSWORD` env vars set; no default admin exists in a fresh database. Default departments are seeded with `npm run seed:departments`.
 - Email verification and password reset are intentionally not implemented (per project decision).
@@ -232,7 +285,11 @@ Repository state: Server foundation, authentication, departments, provider profi
 - Department deletion is blocked if any provider references the department; department name/slug uniqueness enforced by unique indexes plus service checks. Public discovery uses escaped regex filters, whitelisted sort fields, validated pagination (`pageSize` max 24), and compound indexes.
 - ImgBB is used only for profile/avatar images; API key is server-side (`IMGBB_API_KEY`) and never exposed. Clients upload files only (no manual image URL inputs/fallbacks); the returned URL is stored internally. Provider profile `image` is required on creation and submission (`POST /api/v1/operator/profile/submit` rejects profiles without an image). Private medical/license documents must never be uploaded to public ImgBB — store document URLs via a storage abstraction field (`documentUrls`).
 - Provider verification-relevant edits on an approved profile reset it to `pending`/inactive; editing only non-sensitive fields (e.g. fee/location/bio) keeps approval. Rejected profiles can be updated/resubmitted via `POST /api/v1/operator/profile/submit`.
-- Temporary slot hold not required; double-booking prevention mandatory (atomic slot claim + unique constraints) in later phases.
+- Temporary slot holds are not implemented (no `held` status, no hold expiration/TTL cleanup); double-booking prevention uses an atomic conditional slot claim (`findOneAndUpdate` on available/unreferenced future slot) plus unique indexes (`slots` provider/date/startMinutes, `appointments.code`) and rollback on failed appointment insert.
+- Slot times are stored as wall-clock local-date strings (`date`, `startTime`, `endTime`, `startMinutes`, `endMinutes`) alongside local `startAt`/`endAt` Dates; queries filter by `startAt` for past/future and by `date` for date filters.
+- Booking identity/price are server-derived: patient from JWT/session, provider/fee/mode snapshotted from the slot; client payload accepts only `slotId` under strict Zod schemas. Operators manage only their own provider's slots/appointments; admins have read-only oversight of platform appointments.
+- Appointment status transitions are validated server-side with conditional updates on allowed source statuses; cancellation atomically cancels the appointment and releases the slot for rebooking if still in the future.
+- Payments remain Phase 7 scope: no Stripe Checkout, webhooks, card data, paid status, or payment history in Phase 6.
 - Stripe Checkout + backend webhook verification (test mode); no SSLCommerz.
 - ImgBB for image hosting; API keys server-side only.
 - API prefix `/api/v1`; Better Auth mounted at `/api/auth`.
@@ -242,7 +299,7 @@ Repository state: Server foundation, authentication, departments, provider profi
 
 ## Next recommended task
 
-The global image upload system enforcement is complete and left uncommitted for manual Git handling. Await approval to start Phase 6 (booking, schedules/slots, double-booking prevention, payments/Stripe, prescriptions, patient appointment history, AI assistant, analytics). Do not start until approved. When approved, begin with doctor schedule/slot models and atomic appointment booking with unique constraints, using the established modular pattern, Zod validation, RBAC middleware, and indexes.
+Phase 6 (slots, public availability, atomic appointment booking, patient/operator/admin appointment workflows) is complete and left uncommitted for manual Git handling. Await approval to start Phase 7 (payments/Stripe Checkout + webhooks, prescriptions, reviews, analytics/earnings, AI assistant). Do not start until approved. When approved, extend the appointment model/service with payment state and Stripe Checkout sessions without weakening the existing atomic booking and status-transition rules.
 
 ## Development notes for another AI coding agent
 

@@ -1,0 +1,108 @@
+import type { ObjectId } from "mongodb";
+import type {
+  ConsultationMode,
+  ProviderType,
+} from "../provider/provider.interface.js";
+
+export const APPOINTMENT_COLLECTION = "appointments";
+
+export type AppointmentStatus =
+  | "pending"
+  | "confirmed"
+  | "in-progress"
+  | "completed"
+  | "cancelled"
+  | "no-show";
+
+export type AppointmentActor = "patient" | "operator";
+
+export interface AppointmentStatusEvent {
+  status: AppointmentStatus;
+  changedAt: Date;
+  changedBy?: ObjectId;
+  note?: string;
+}
+
+export interface AppointmentDocument {
+  _id: ObjectId;
+  code: string;
+  slotId: ObjectId;
+  patientId: ObjectId;
+  providerId: ObjectId;
+  providerOwnerId: ObjectId;
+  providerName: string;
+  providerSlug: string;
+  providerType: ProviderType;
+  providerImage: string | null;
+  departmentId: ObjectId | null;
+  departmentName: string | null;
+  clinicId: ObjectId | null;
+  clinicName: string | null;
+  date: string;
+  startTime: string;
+  endTime: string;
+  startAt: Date;
+  endAt: Date;
+  mode: ConsultationMode;
+  consultationFee: number;
+  status: AppointmentStatus;
+  cancelledAt: Date | null;
+  cancelledBy: AppointmentActor | null;
+  cancellationReason: string | null;
+  statusHistory: AppointmentStatusEvent[];
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface AppointmentProviderSummaryDTO {
+  id: string;
+  name: string;
+  slug: string;
+  providerType: ProviderType;
+  image: string | null;
+}
+
+export interface AppointmentDepartmentDTO {
+  id: string;
+  name: string;
+}
+
+export interface AppointmentClinicDTO {
+  id: string;
+  name: string;
+}
+
+export interface AppointmentPatientSummaryDTO {
+  id: string;
+  name: string;
+  email: string;
+  image: string | null;
+}
+
+export interface AppointmentStatusEventDTO {
+  status: AppointmentStatus;
+  changedAt: string;
+  note: string | null;
+}
+
+export interface AppointmentDTO {
+  id: string;
+  code: string;
+  status: AppointmentStatus;
+  provider: AppointmentProviderSummaryDTO;
+  department: AppointmentDepartmentDTO | null;
+  clinic: AppointmentClinicDTO | null;
+  patient?: AppointmentPatientSummaryDTO | null;
+  date: string;
+  startTime: string;
+  endTime: string;
+  mode: ConsultationMode;
+  consultationFee: number;
+  cancelledAt: string | null;
+  cancelledBy: AppointmentActor | null;
+  cancellationReason: string | null;
+  statusHistory: AppointmentStatusEventDTO[];
+  canCancel: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
