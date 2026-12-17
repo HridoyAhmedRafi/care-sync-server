@@ -36,7 +36,7 @@ export async function uploadImageToImgBB(
   if (!apiKey) {
     throw new ApiError(
       503,
-      "Image uploads are not configured on this server. Provide a profile image URL instead.",
+      "Image uploads are currently unavailable because the server is not configured for image hosting.",
     );
   }
 

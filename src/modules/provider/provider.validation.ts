@@ -77,6 +77,7 @@ function refineDoctorFields(
 export const createProviderSchema = z
   .object({
     ...providerFields,
+    image: httpUrl,
     qualifications: providerFields.qualifications.default([]),
     documentUrls: providerFields.documentUrls.default([]),
   })

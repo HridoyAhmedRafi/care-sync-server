@@ -6,9 +6,9 @@ Express API server for CareSync, a healthcare appointment booking and telehealth
 
 ## Current development phase
 
-Phase 5 — Catalog & Discovery (complete; awaiting approval before Phase 6).
+Phase 5 — Catalog & Discovery (complete) + Global Image Upload System enforcement (complete; awaiting approval before Phase 6).
 
-Repository state: Server foundation, authentication, departments, provider profiles, admin verification workflow, public catalog discovery, and ImgBB profile-image upload utility are implemented and verified. Seeded 6 default departments. No booking, schedules/slots, payments, prescriptions, or AI modules implemented yet.
+Repository state: Server foundation, authentication, departments, provider profiles, admin verification workflow, public catalog discovery, and ImgBB profile-image upload utility are implemented and verified. Global image upload system enforcement now requires an uploaded image on provider profile creation/submission and reports upload unavailability without URL fallback. Seeded 6 default departments. No booking, schedules/slots, payments, prescriptions, or AI modules implemented yet.
 
 ## Completed tasks
 
@@ -112,6 +112,18 @@ Repository state: Server foundation, authentication, departments, provider profi
   - `9442f5f` — `feat: add ImgBB image upload utility and wire catalog routes`
   - (docs commit for this `PROGRESS.md` update)
 
+### Global Image Upload System (server enforcement)
+- Reused the existing `src/lib/imgbb.ts` and `src/modules/upload/` endpoint/service (`GET /api/v1/uploads/status`, `POST /api/v1/uploads/image`, auth required, base64 data URL validation for png/jpeg/webp/gif max 5 MB); no duplicate upload system added and `IMGBB_API_KEY` remains server-side only.
+- `src/modules/provider/provider.validation.ts`: `createProviderSchema` now requires `image` as a valid `http(s)` URL (the internally stored ImgBB URL returned by the upload endpoint); update schema keeps `image` optional for partial updates.
+- `src/modules/provider/provider.service.ts`: `submitOwnProviderProfile` now rejects submission with `400` when the provider profile has no stored image (in addition to client-side required validation); existing provider/profile records and DB fields are unchanged.
+- `src/lib/imgbb.ts`: unconfigured-upload error message now says image uploads are currently unavailable because the server is not configured for image hosting (removed old "provide a profile image URL instead" fallback instruction).
+
+### Changed / created files (Global Image Upload System)
+- `src/lib/imgbb.ts`
+- `src/modules/provider/provider.validation.ts`
+- `src/modules/provider/provider.service.ts`
+- `PROGRESS.md`
+
 ### Changed / created files (Phase 5)
 - `package.json` (added `seed:departments` script), `.env.example`
 - `src/config/env.ts`, `src/config/indexes.ts` (new)
@@ -127,6 +139,23 @@ Repository state: Server foundation, authentication, departments, provider profi
 - `PROGRESS.md`
 
 ## Verification results
+
+### Global Image Upload System
+- `npm run typecheck` — passed.
+- `npm run build` — passed.
+- Live API + headless Chrome client test (`image-upload-test.mjs`, 36/36 checks passed) verified server behavior against the real local ImgBB key:
+  - unauthenticated `POST /api/v1/uploads/image` returns `401`; unsupported image payload returns `400`;
+  - authenticated real ImgBB uploads return `201` with https URLs; uploaded URL persists in Better Auth user `image` via `POST /api/auth/update-user` and `/api/v1/auth/me`;
+  - provider create without image returns `400`; provider create with uploaded image succeeds (`201`) and stores the URL; PATCH replaces image; clearing image then `POST /api/v1/operator/profile/submit` returns `400` requiring a profile image;
+  - client flows (patient/doctor signup photo, dashboard avatar replace/remove, provider upload/replace/required validation/failed upload error) all passed.
+- Test cleanup removed only temporary test users and their providers/sessions/accounts; existing users, providers, and seeded departments were left untouched. No commits/pushes performed.
+
+### Dashboard Layout & ImgBB Configuration (client task; no server code changes)
+- `npm run typecheck` — passed.
+- `npm run build` — passed.
+- `.env.example` already documents `IMGBB_API_KEY=`; server env validation, `src/lib/imgbb.ts`, upload controller/route and URL-input fallback were left unchanged.
+- Local `.env` contains a non-empty `IMGBB_API_KEY` (value never printed). After reloading the local dev server, authenticated `GET /api/v1/uploads/status` returned `200` with `{ configured: true }` and unauthenticated access returned `401`.
+- `git status` on server shows only this `PROGRESS.md` documentation update; no secrets or code changes committed/pushed.
 
 ### Phase 5
 - `npm run typecheck` — passed.
@@ -171,14 +200,14 @@ Repository state: Server foundation, authentication, departments, provider profi
 
 - Await approval for Phase 6: booking, schedules/slots, atomic double-booking prevention, payments/Stripe Checkout + webhooks, prescriptions, patient appointment history, reviews, analytics, AI assistant. Do not start automatically.
 - Configure real Google OAuth credentials and test the full Google consent/callback round-trip in a browser (callback URL to register in Google Cloud Console: `http://localhost:5000/api/auth/callback/google` for local dev).
-- Configure `IMGBB_API_KEY` in server `.env` to enable profile/avatar image uploads (upload utility and UI fallback already implemented; private documents must use a separate private storage abstraction, not ImgBB).
+- ImgBB uploads are configured in local server `.env` with a non-empty `IMGBB_API_KEY` (value never printed/committed); after restarting the local server to reload `.env`, `GET /api/v1/uploads/status` reports `configured: true` for authenticated users and `401` unauthenticated. Production must set `IMGBB_API_KEY` on Render and restart after env changes. There is no manual image URL fallback: if unconfigured, uploads return `503` with an unavailable message and provider profile creation/submission without an uploaded image is rejected.
 - Configure production private document storage (e.g., S3/Cloudinary signed URLs) if/when license document uploads are added; Phase 5 stores admin/operator-supplied document URLs.
 - Add automated test framework/CI tests and Render/Vercel deployment configs.
 
 ## Known issues
 
 - Google OAuth credentials are not set in local `.env`; the server reports `google: false` and the client disables the Google login button until `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are provided.
-- `IMGBB_API_KEY` is not set in local `.env`; `GET /api/v1/uploads/status` reports `configured: false` and `POST /api/v1/uploads/image` returns `503`. The client operator profile form falls back to entering an image URL.
+- ImgBB uploads are configured locally (non-empty `IMGBB_API_KEY` in `.env`; authenticated `GET /api/v1/uploads/status` returns `configured: true` after server restart). Real ImgBB upload requests were exercised during the global image upload verification. If the key is removed or the server is not restarted after changing `.env`, status reports `configured: false`, `POST /api/v1/uploads/image` returns `503`, and the client shows an upload error with no manual URL fallback; provider profile creation/submission requires an uploaded image.
 - Local `.env` contains a generated `BETTER_AUTH_SECRET`; production must set its own strong secret. Never commit `.env`.
 - `npm test` is still the default failing script; no automated test framework configured yet (verification was performed with ad-hoc scripts, including a 92-check Phase 5 API smoke test and client headless-browser UI test).
 - Server requires `MONGODB_URI` at startup because Better Auth needs MongoDB; health check will not start without a database connection.
@@ -201,7 +230,7 @@ Repository state: Server foundation, authentication, departments, provider profi
 - Unapproved/rejected operators cannot access restricted operator routes; admin approves/rejects via `/api/v1/admin/operators`. Phase 5 adds provider profiles: operators manage only their own profile (`/api/v1/operator/profile*`), provider type is not an auth role, and only admins approve/reject/suspend/reactivate providers (`/api/v1/admin/providers/*`).
 - Public visibility rule: only providers with `verificationStatus: "approved"` AND `isActive: true` appear in public doctor/clinic/featured endpoints; public DTOs never expose owner, license number, or private document URLs. Admin review actions sync provider status to owner user `approvalStatus` and append to `statusHistory`.
 - Department deletion is blocked if any provider references the department; department name/slug uniqueness enforced by unique indexes plus service checks. Public discovery uses escaped regex filters, whitelisted sort fields, validated pagination (`pageSize` max 24), and compound indexes.
-- ImgBB is used only for profile/avatar images; API key is server-side (`IMGBB_API_KEY`) and never exposed. Private medical/license documents must never be uploaded to public ImgBB — store document URLs via a storage abstraction field (`documentUrls`).
+- ImgBB is used only for profile/avatar images; API key is server-side (`IMGBB_API_KEY`) and never exposed. Clients upload files only (no manual image URL inputs/fallbacks); the returned URL is stored internally. Provider profile `image` is required on creation and submission (`POST /api/v1/operator/profile/submit` rejects profiles without an image). Private medical/license documents must never be uploaded to public ImgBB — store document URLs via a storage abstraction field (`documentUrls`).
 - Provider verification-relevant edits on an approved profile reset it to `pending`/inactive; editing only non-sensitive fields (e.g. fee/location/bio) keeps approval. Rejected profiles can be updated/resubmitted via `POST /api/v1/operator/profile/submit`.
 - Temporary slot hold not required; double-booking prevention mandatory (atomic slot claim + unique constraints) in later phases.
 - Stripe Checkout + backend webhook verification (test mode); no SSLCommerz.
@@ -213,7 +242,7 @@ Repository state: Server foundation, authentication, departments, provider profi
 
 ## Next recommended task
 
-Await approval to start Phase 6 (booking, schedules/slots, double-booking prevention, payments/Stripe, prescriptions, patient appointment history, AI assistant, analytics). Do not start until approved. When approved, begin with doctor schedule/slot models and atomic appointment booking with unique constraints, using the established modular pattern, Zod validation, RBAC middleware, and indexes.
+The global image upload system enforcement is complete and left uncommitted for manual Git handling. Await approval to start Phase 6 (booking, schedules/slots, double-booking prevention, payments/Stripe, prescriptions, patient appointment history, AI assistant, analytics). Do not start until approved. When approved, begin with doctor schedule/slot models and atomic appointment booking with unique constraints, using the established modular pattern, Zod validation, RBAC middleware, and indexes.
 
 ## Development notes for another AI coding agent
 

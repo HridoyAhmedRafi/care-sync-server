@@ -457,6 +457,9 @@ export async function submitOwnProviderProfile(
       "Your provider profile is suspended. Contact a CareSync administrator for reactivation.",
     );
   }
+  if (!existing.image) {
+    throw new ApiError(400, "Add a profile image before submitting your profile.");
+  }
   if (existing.verificationStatus === "pending") {
     const maps = await buildLookupMaps([existing]);
     return toProviderProfileDTO(existing, maps);
