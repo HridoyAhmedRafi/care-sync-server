@@ -23,6 +23,7 @@ const envSchema = z
     BETTER_AUTH_SECRET: optionalNonEmptyString,
     GOOGLE_CLIENT_ID: optionalNonEmptyString,
     GOOGLE_CLIENT_SECRET: optionalNonEmptyString,
+    IMGBB_API_KEY: optionalNonEmptyString,
     ADMIN_EMAIL: optionalNonEmptyString,
     ADMIN_PASSWORD: optionalNonEmptyString,
     ADMIN_NAME: optionalNonEmptyString,
