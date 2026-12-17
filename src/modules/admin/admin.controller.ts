@@ -20,7 +20,11 @@ export async function getOperators(req: Request, res: Response): Promise<void> {
 }
 
 export async function approveOperator(req: Request, res: Response): Promise<void> {
-  const operator = await setOperatorApprovalStatus(String(req.params.id), "approved");
+  const operator = await setOperatorApprovalStatus(
+    String(req.params.id),
+    "approved",
+    req.authUser?.id,
+  );
   sendSuccess(res, {
     message: "Doctor/clinic application approved",
     data: { operator },
@@ -28,7 +32,11 @@ export async function approveOperator(req: Request, res: Response): Promise<void
 }
 
 export async function rejectOperator(req: Request, res: Response): Promise<void> {
-  const operator = await setOperatorApprovalStatus(String(req.params.id), "rejected");
+  const operator = await setOperatorApprovalStatus(
+    String(req.params.id),
+    "rejected",
+    req.authUser?.id,
+  );
   sendSuccess(res, {
     message: "Doctor/clinic application rejected",
     data: { operator },

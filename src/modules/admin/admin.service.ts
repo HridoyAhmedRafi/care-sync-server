@@ -1,4 +1,4 @@
-import type { Filter } from "mongodb";
+import { ObjectId, type Filter } from "mongodb";
 import { ApiError } from "../../utils/ApiError.js";
 import type { ApprovalStatus, UserDocument, UserProfile } from "../user/user.interface.js";
 import {
@@ -7,6 +7,7 @@ import {
   updateUserById,
   usersCollection,
 } from "../user/user.service.js";
+import { syncProviderWithOperatorStatus } from "../provider/provider.service.js";
 
 export async function listOperators(
   status: ApprovalStatus | "all",
@@ -27,6 +28,7 @@ export async function listOperators(
 export async function setOperatorApprovalStatus(
   userId: string,
   status: ApprovalStatus,
+  adminId?: string,
 ): Promise<UserProfile> {
   const user = await findUserById(userId);
   if (!user) {
@@ -40,6 +42,13 @@ export async function setOperatorApprovalStatus(
   const updated = await updateUserById(userId, { approvalStatus: status });
   if (!updated) {
     throw new ApiError(404, "User not found.");
+  }
+
+  // Keep any existing provider profile in sync with the operator account decision.
+  if (status === "approved" || status === "rejected") {
+    const ownerId =
+      typeof user._id === "string" ? new ObjectId(user._id) : user._id;
+    await syncProviderWithOperatorStatus(ownerId, status, adminId);
   }
 
   return toUserProfile(updated);
