@@ -2,20 +2,16 @@ import { createApp } from "./app.js";
 import {
   connectDatabase,
   disconnectDatabase,
-  isDatabaseConfigured,
+  getMongoClient,
 } from "./config/database.js";
 import { env } from "./config/env.js";
+import { createAuth } from "./lib/auth.js";
 
 async function bootstrap(): Promise<void> {
-  if (isDatabaseConfigured()) {
-    await connectDatabase();
-  } else {
-    console.warn(
-      "MONGODB_URI is not set; starting without a database connection.",
-    );
-  }
+  const db = await connectDatabase();
+  const auth = createAuth(db, getMongoClient());
 
-  const app = createApp();
+  const app = createApp(auth);
   const server = app.listen(env.PORT, () => {
     console.log(
       `CareSync API listening on http://localhost:${env.PORT} (${env.NODE_ENV})`,

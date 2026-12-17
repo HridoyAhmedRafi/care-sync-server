@@ -6,6 +6,12 @@ const optionalNonEmptyString = z.preprocess(
   z.string().trim().min(1).optional(),
 );
 
+const urlWithoutTrailingSlash = z
+  .string()
+  .trim()
+  .url()
+  .transform((value) => value.replace(/\/+$/, ""));
+
 const envSchema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -13,6 +19,13 @@ const envSchema = z
     CLIENT_URL: z.string().trim().min(1).default("http://localhost:3000"),
     MONGODB_URI: optionalNonEmptyString,
     DB_NAME: z.string().trim().min(1).default("care-sync-db"),
+    BETTER_AUTH_URL: urlWithoutTrailingSlash.default("http://localhost:5000"),
+    BETTER_AUTH_SECRET: optionalNonEmptyString,
+    GOOGLE_CLIENT_ID: optionalNonEmptyString,
+    GOOGLE_CLIENT_SECRET: optionalNonEmptyString,
+    ADMIN_EMAIL: optionalNonEmptyString,
+    ADMIN_PASSWORD: optionalNonEmptyString,
+    ADMIN_NAME: optionalNonEmptyString,
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === "production" && !env.MONGODB_URI) {
@@ -20,6 +33,24 @@ const envSchema = z
         code: "custom",
         path: ["MONGODB_URI"],
         message: "MONGODB_URI is required in production",
+      });
+    }
+
+    if (env.NODE_ENV === "production" && !env.BETTER_AUTH_SECRET) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["BETTER_AUTH_SECRET"],
+        message: "BETTER_AUTH_SECRET is required in production",
+      });
+    }
+
+    const hasGoogleId = Boolean(env.GOOGLE_CLIENT_ID);
+    const hasGoogleSecret = Boolean(env.GOOGLE_CLIENT_SECRET);
+    if (hasGoogleId !== hasGoogleSecret) {
+      ctx.addIssue({
+        code: "custom",
+        path: [hasGoogleId ? "GOOGLE_CLIENT_SECRET" : "GOOGLE_CLIENT_ID"],
+        message: "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be set together",
       });
     }
   });
@@ -42,5 +73,9 @@ function loadEnv(): AppEnv {
 export const env = loadEnv();
 
 export const allowedOrigins = env.CLIENT_URL.split(",")
-  .map((origin) => origin.trim())
+  .map((origin) => origin.trim().replace(/\/+$/, ""))
   .filter(Boolean);
+
+export const isGoogleAuthConfigured = Boolean(
+  env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET,
+);
