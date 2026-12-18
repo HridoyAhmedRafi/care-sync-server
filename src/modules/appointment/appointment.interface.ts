@@ -90,6 +90,17 @@ export interface AppointmentStatusEventDTO {
   note: string | null;
 }
 
+export interface AppointmentPrescriptionLinkDTO {
+  id: string;
+  issuedAt: string;
+}
+
+export interface AppointmentReviewLinkDTO {
+  id: string;
+  rating: number;
+  isVisible: boolean;
+}
+
 export interface AppointmentDTO {
   id: string;
   code: string;
@@ -113,6 +124,8 @@ export interface AppointmentDTO {
   cancelledBy: AppointmentActor | null;
   cancellationReason: string | null;
   statusHistory: AppointmentStatusEventDTO[];
+  prescription: AppointmentPrescriptionLinkDTO | null;
+  review: AppointmentReviewLinkDTO | null;
   canCancel: boolean;
   createdAt: string;
   updatedAt: string;

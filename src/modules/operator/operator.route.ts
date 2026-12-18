@@ -29,6 +29,7 @@ import {
   getOperatorAppointments,
   patchOperatorAppointmentStatus,
 } from "../appointment/appointment.operator.controller.js";
+import { getOperatorPrescriptions } from "../prescription/prescription.controller.js";
 
 export const operatorRouter = Router();
 
@@ -83,4 +84,9 @@ operatorRouter.patch(
   "/appointments/:id/status",
   requireApprovedOperator,
   asyncHandler(patchOperatorAppointmentStatus),
+);
+operatorRouter.get(
+  "/prescriptions",
+  requireApprovedOperator,
+  asyncHandler(getOperatorPrescriptions),
 );

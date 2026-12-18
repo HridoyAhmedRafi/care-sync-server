@@ -24,6 +24,11 @@ import {
   getAdminTransactionById,
   getAdminTransactions,
 } from "../payment/payment.admin.controller.js";
+import {
+  getAdminReviewById,
+  getAdminReviews,
+  patchAdminReviewVisibility,
+} from "../review/review.controller.js";
 
 export const adminRouter = Router();
 
@@ -50,3 +55,7 @@ adminRouter.get("/appointments/:id", asyncHandler(getAdminAppointmentById));
 
 adminRouter.get("/transactions", asyncHandler(getAdminTransactions));
 adminRouter.get("/transactions/:id", asyncHandler(getAdminTransactionById));
+
+adminRouter.get("/reviews", asyncHandler(getAdminReviews));
+adminRouter.get("/reviews/:id", asyncHandler(getAdminReviewById));
+adminRouter.patch("/reviews/:id/visibility", asyncHandler(patchAdminReviewVisibility));

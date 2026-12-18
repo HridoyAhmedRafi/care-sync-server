@@ -5,6 +5,8 @@ import {
   transactionsCollection,
 } from "../modules/payment/payment.model.js";
 import { providersCollection } from "../modules/provider/provider.model.js";
+import { prescriptionsCollection } from "../modules/prescription/prescription.model.js";
+import { reviewsCollection } from "../modules/review/review.model.js";
 import { slotsCollection } from "../modules/slot/slot.model.js";
 
 /**
@@ -156,5 +158,21 @@ export async function ensureIndexes(): Promise<void> {
   await stripeEventsCollection().createIndexes([
     { key: { eventId: 1 }, name: "uniq_stripe_event_id", unique: true },
     { key: { processedAt: -1 }, name: "stripe_event_processed" },
+  ]);
+
+  await prescriptionsCollection().createIndexes([
+    { key: { appointmentId: 1 }, name: "uniq_prescription_appointment", unique: true },
+    { key: { patientId: 1, issuedAt: -1 }, name: "prescription_patient_issued" },
+    { key: { doctorId: 1, issuedAt: -1 }, name: "prescription_doctor_issued" },
+  ]);
+
+  await reviewsCollection().createIndexes([
+    { key: { appointmentId: 1 }, name: "uniq_review_appointment", unique: true },
+    {
+      key: { doctorId: 1, isVisible: 1, createdAt: -1 },
+      name: "review_doctor_visible_created",
+    },
+    { key: { patientId: 1, createdAt: -1 }, name: "review_patient_created" },
+    { key: { isVisible: 1, createdAt: -1 }, name: "review_visibility_created" },
   ]);
 }

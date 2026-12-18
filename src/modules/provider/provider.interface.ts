@@ -40,6 +40,10 @@ export interface ProviderDocument {
   verifiedBy: ObjectId | null;
   suspendedAt: Date | null;
   statusHistory: ProviderStatusEvent[];
+  ratingAverage: number;
+  ratingCount: number;
+  ratingRevision: number;
+  ratingUpdatedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -74,6 +78,8 @@ export interface PublicProviderDTO {
   consultationModes: ConsultationMode[];
   clinic: ClinicSummaryDTO | null;
   doctorCount?: number;
+  ratingAverage: number;
+  ratingCount: number;
   verified: boolean;
   createdAt: string;
   updatedAt: string;

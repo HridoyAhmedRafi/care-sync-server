@@ -26,9 +26,13 @@ import type {
   AppointmentDTO,
   AppointmentDocument,
   AppointmentPatientSummaryDTO,
+  AppointmentPrescriptionLinkDTO,
+  AppointmentReviewLinkDTO,
   AppointmentStatus,
   AppointmentStatusEvent,
 } from "./appointment.interface.js";
+import { prescriptionsCollection } from "../prescription/prescription.model.js";
+import { reviewsCollection } from "../review/review.model.js";
 import type {
   AdminAppointmentListQuery,
   CancelAppointmentInput,
@@ -111,10 +115,60 @@ async function getPatientMap(
   return map;
 }
 
+interface AppointmentLinkMaps {
+  prescriptions: Map<string, AppointmentPrescriptionLinkDTO>;
+  reviews: Map<string, AppointmentReviewLinkDTO>;
+}
+
+const EMPTY_LINK_MAPS: AppointmentLinkMaps = {
+  prescriptions: new Map(),
+  reviews: new Map(),
+};
+
+async function getAppointmentLinkMaps(ids: ObjectId[]): Promise<AppointmentLinkMaps> {
+  const uniqueIds = Array.from(
+    new Map(ids.map((id) => [id.toHexString(), id])).values(),
+  );
+  if (uniqueIds.length === 0) return EMPTY_LINK_MAPS;
+
+  const [prescriptions, reviews] = await Promise.all([
+    prescriptionsCollection()
+      .find(
+        { appointmentId: { $in: uniqueIds } },
+        { projection: { appointmentId: 1, issuedAt: 1 } },
+      )
+      .toArray(),
+    reviewsCollection()
+      .find(
+        { appointmentId: { $in: uniqueIds } },
+        { projection: { appointmentId: 1, rating: 1, isVisible: 1 } },
+      )
+      .toArray(),
+  ]);
+
+  const prescriptionMap = new Map<string, AppointmentPrescriptionLinkDTO>();
+  for (const prescription of prescriptions) {
+    prescriptionMap.set(prescription.appointmentId.toHexString(), {
+      id: prescription._id.toHexString(),
+      issuedAt: prescription.issuedAt.toISOString(),
+    });
+  }
+  const reviewMap = new Map<string, AppointmentReviewLinkDTO>();
+  for (const review of reviews) {
+    reviewMap.set(review.appointmentId.toHexString(), {
+      id: review._id.toHexString(),
+      rating: review.rating,
+      isVisible: review.isVisible,
+    });
+  }
+  return { prescriptions: prescriptionMap, reviews: reviewMap };
+}
+
 function toAppointmentDTO(
   doc: AppointmentDocument,
   now: Date,
   patient?: AppointmentPatientSummaryDTO | null,
+  links: AppointmentLinkMaps = EMPTY_LINK_MAPS,
 ): AppointmentDTO {
   const canCancel =
     (doc.status === "pending" || doc.status === "confirmed") &&
@@ -170,6 +224,8 @@ function toAppointmentDTO(
       changedAt: event.changedAt.toISOString(),
       note: event.note ?? null,
     })),
+    prescription: links.prescriptions.get(doc._id.toHexString()) ?? null,
+    review: links.reviews.get(doc._id.toHexString()) ?? null,
     canCancel,
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
@@ -178,6 +234,31 @@ function toAppointmentDTO(
     dto.patient = patient;
   }
   return dto;
+}
+
+async function toAppointmentDTOWithLinks(
+  doc: AppointmentDocument,
+  now: Date,
+  patient?: AppointmentPatientSummaryDTO | null,
+): Promise<AppointmentDTO> {
+  const links = await getAppointmentLinkMaps([doc._id]);
+  return toAppointmentDTO(doc, now, patient, links);
+}
+
+async function toAppointmentDTOList(
+  docs: AppointmentDocument[],
+  now: Date,
+  patientMap?: Map<string, AppointmentPatientSummaryDTO>,
+): Promise<AppointmentDTO[]> {
+  const links = await getAppointmentLinkMaps(docs.map((doc) => doc._id));
+  return docs.map((doc) =>
+    toAppointmentDTO(
+      doc,
+      now,
+      patientMap ? patientMap.get(doc.patientId.toHexString()) ?? null : undefined,
+      links,
+    ),
+  );
 }
 
 function applyScopeFilter(
@@ -380,7 +461,7 @@ export async function bookAppointment(
   };
 
   const doc = await claimSlotAndInsertAppointment(slot, base, patientId, now);
-  return toAppointmentDTO(doc, now);
+  return toAppointmentDTOWithLinks(doc, now);
 }
 
 export async function listPatientAppointments(
@@ -408,7 +489,7 @@ export async function listPatientAppointments(
   ]);
 
   return {
-    appointments: docs.map((doc) => toAppointmentDTO(doc, now)),
+    appointments: await toAppointmentDTOList(docs, now),
     pagination: buildPaginationMeta(total, query.page, query.pageSize),
   };
 }
@@ -427,7 +508,7 @@ export async function getPatientAppointment(
   if (!doc) {
     throw new ApiError(404, "Appointment not found.");
   }
-  return toAppointmentDTO(doc, now);
+  return toAppointmentDTOWithLinks(doc, now);
 }
 
 export async function cancelPatientAppointment(
@@ -493,7 +574,7 @@ export async function cancelPatientAppointment(
 
   await releaseSlotForAppointment(updated, now);
   await expireActiveCheckoutForAppointment(updated._id, now);
-  return toAppointmentDTO(updated, now);
+  return toAppointmentDTOWithLinks(updated, now);
 }
 
 export async function listOperatorAppointments(
@@ -544,9 +625,7 @@ export async function listOperatorAppointments(
 
   const patientMap = await getPatientMap(docs.map((doc) => doc.patientId));
   return {
-    appointments: docs.map((doc) =>
-      toAppointmentDTO(doc, now, patientMap.get(doc.patientId.toHexString()) ?? null),
-    ),
+    appointments: await toAppointmentDTOList(docs, now, patientMap),
     pagination: buildPaginationMeta(total, query.page, query.pageSize),
   };
 }
@@ -565,7 +644,7 @@ export async function getOperatorAppointment(
     throw new ApiError(404, "Appointment not found.");
   }
   const patientMap = await getPatientMap([doc.patientId]);
-  return toAppointmentDTO(
+  return toAppointmentDTOWithLinks(
     doc,
     new Date(),
     patientMap.get(doc.patientId.toHexString()) ?? null,
@@ -653,7 +732,7 @@ export async function updateOperatorAppointmentStatus(
   }
 
   const patientMap = await getPatientMap([updated.patientId]);
-  return toAppointmentDTO(
+  return toAppointmentDTOWithLinks(
     updated,
     now,
     patientMap.get(updated.patientId.toHexString()) ?? null,
@@ -731,9 +810,7 @@ export async function listAdminAppointments(
 
   const patientMap = await getPatientMap(docs.map((doc) => doc.patientId));
   return {
-    appointments: docs.map((doc) =>
-      toAppointmentDTO(doc, now, patientMap.get(doc.patientId.toHexString()) ?? null),
-    ),
+    appointments: await toAppointmentDTOList(docs, now, patientMap),
     pagination: buildPaginationMeta(total, query.page, query.pageSize),
   };
 }
@@ -747,7 +824,7 @@ export async function getAdminAppointment(
     throw new ApiError(404, "Appointment not found.");
   }
   const patientMap = await getPatientMap([doc.patientId]);
-  return toAppointmentDTO(
+  return toAppointmentDTOWithLinks(
     doc,
     new Date(),
     patientMap.get(doc.patientId.toHexString()) ?? null,

@@ -169,6 +169,14 @@ function toPublicProviderDTO(
       doc.clinicId ? maps.clinics.get(doc.clinicId.toHexString()) : undefined,
       true,
     ),
+    ratingAverage:
+      typeof doc.ratingAverage === "number" && Number.isFinite(doc.ratingAverage)
+        ? Math.round(doc.ratingAverage * 100) / 100
+        : 0,
+    ratingCount:
+      typeof doc.ratingCount === "number" && Number.isFinite(doc.ratingCount)
+        ? doc.ratingCount
+        : 0,
     verified: doc.verificationStatus === "approved" && doc.isActive,
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
@@ -335,6 +343,10 @@ export async function createOwnProviderProfile(
         note: "Provider profile submitted for admin verification",
       },
     ],
+    ratingAverage: 0,
+    ratingCount: 0,
+    ratingRevision: 0,
+    ratingUpdatedAt: null,
     createdAt: now,
     updatedAt: now,
   };
