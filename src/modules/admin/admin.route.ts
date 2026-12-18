@@ -29,6 +29,11 @@ import {
   getAdminReviews,
   patchAdminReviewVisibility,
 } from "../review/review.controller.js";
+import {
+  getAdminAnalyticsDoctorsHandler,
+  getAdminAnalyticsOverviewHandler,
+  getAdminAnalyticsRevenueHandler,
+} from "../analytics/analytics.controller.js";
 
 export const adminRouter = Router();
 
@@ -59,3 +64,7 @@ adminRouter.get("/transactions/:id", asyncHandler(getAdminTransactionById));
 adminRouter.get("/reviews", asyncHandler(getAdminReviews));
 adminRouter.get("/reviews/:id", asyncHandler(getAdminReviewById));
 adminRouter.patch("/reviews/:id/visibility", asyncHandler(patchAdminReviewVisibility));
+
+adminRouter.get("/analytics/overview", asyncHandler(getAdminAnalyticsOverviewHandler));
+adminRouter.get("/analytics/doctors", asyncHandler(getAdminAnalyticsDoctorsHandler));
+adminRouter.get("/analytics/revenue", asyncHandler(getAdminAnalyticsRevenueHandler));

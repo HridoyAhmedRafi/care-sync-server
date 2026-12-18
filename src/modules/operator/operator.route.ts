@@ -30,6 +30,7 @@ import {
   patchOperatorAppointmentStatus,
 } from "../appointment/appointment.operator.controller.js";
 import { getOperatorPrescriptions } from "../prescription/prescription.controller.js";
+import { getOperatorAnalyticsOverviewHandler } from "../analytics/analytics.controller.js";
 
 export const operatorRouter = Router();
 
@@ -89,4 +90,9 @@ operatorRouter.get(
   "/prescriptions",
   requireApprovedOperator,
   asyncHandler(getOperatorPrescriptions),
+);
+operatorRouter.get(
+  "/analytics/overview",
+  requireApprovedOperator,
+  asyncHandler(getOperatorAnalyticsOverviewHandler),
 );

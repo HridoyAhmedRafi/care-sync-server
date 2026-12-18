@@ -115,6 +115,7 @@ export async function ensureIndexes(): Promise<void> {
       key: { patientId: 1, paymentDeadline: 1 },
       name: "appointment_patient_payment_deadline",
     },
+    { key: { startAt: 1 }, name: "appointment_start_at" },
   ]);
 
   await transactionsCollection().createIndexes([
@@ -153,6 +154,14 @@ export async function ensureIndexes(): Promise<void> {
       name: "transaction_status_created",
     },
     { key: { createdAt: -1 }, name: "transaction_created" },
+    {
+      key: { status: 1, paidAt: 1 },
+      name: "transaction_status_paid_at",
+    },
+    {
+      key: { providerId: 1, status: 1, paidAt: 1 },
+      name: "transaction_provider_status_paid_at",
+    },
   ]);
 
   await stripeEventsCollection().createIndexes([
