@@ -24,6 +24,11 @@ const envSchema = z
     GOOGLE_CLIENT_ID: optionalNonEmptyString,
     GOOGLE_CLIENT_SECRET: optionalNonEmptyString,
     IMGBB_API_KEY: optionalNonEmptyString,
+    STRIPE_SECRET_KEY: optionalNonEmptyString,
+    STRIPE_WEBHOOK_SECRET: optionalNonEmptyString,
+    STRIPE_PUBLISHABLE_KEY: optionalNonEmptyString,
+    STRIPE_SUCCESS_URL: optionalNonEmptyString,
+    STRIPE_CANCEL_URL: optionalNonEmptyString,
     ADMIN_EMAIL: optionalNonEmptyString,
     ADMIN_PASSWORD: optionalNonEmptyString,
     ADMIN_NAME: optionalNonEmptyString,
@@ -79,4 +84,10 @@ export const allowedOrigins = env.CLIENT_URL.split(",")
 
 export const isGoogleAuthConfigured = Boolean(
   env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET,
+);
+
+export const isStripeConfigured = Boolean(env.STRIPE_SECRET_KEY);
+
+export const isStripeWebhookConfigured = Boolean(
+  env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET,
 );

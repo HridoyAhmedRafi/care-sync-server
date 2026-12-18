@@ -7,6 +7,7 @@ import {
 import { ensureIndexes } from "./config/indexes.js";
 import { env } from "./config/env.js";
 import { createAuth } from "./lib/auth.js";
+import { startPaymentExpiryWorker } from "./modules/payment/payment.worker.js";
 
 async function bootstrap(): Promise<void> {
   const db = await connectDatabase();
@@ -19,9 +20,11 @@ async function bootstrap(): Promise<void> {
       `CareSync API listening on http://localhost:${env.PORT} (${env.NODE_ENV})`,
     );
   });
+  const stopPaymentExpiryWorker = startPaymentExpiryWorker();
 
   const shutdown = async (signal: string) => {
     console.log(`${signal} received; shutting down gracefully.`);
+    stopPaymentExpiryWorker();
     server.close(async (error) => {
       try {
         await disconnectDatabase();

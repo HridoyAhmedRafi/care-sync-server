@@ -20,6 +20,10 @@ import {
   getAdminAppointmentById,
   getAdminAppointments,
 } from "../appointment/appointment.admin.controller.js";
+import {
+  getAdminTransactionById,
+  getAdminTransactions,
+} from "../payment/payment.admin.controller.js";
 
 export const adminRouter = Router();
 
@@ -43,3 +47,6 @@ adminRouter.patch("/providers/:id/reactivate", asyncHandler(reactivateAdminProvi
 
 adminRouter.get("/appointments", asyncHandler(getAdminAppointments));
 adminRouter.get("/appointments/:id", asyncHandler(getAdminAppointmentById));
+
+adminRouter.get("/transactions", asyncHandler(getAdminTransactions));
+adminRouter.get("/transactions/:id", asyncHandler(getAdminTransactionById));

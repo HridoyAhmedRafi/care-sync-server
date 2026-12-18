@@ -16,7 +16,12 @@ import type { UserDocument } from "../user/user.interface.js";
 import { getOwnEligibleProvider } from "../slot/slot.service.js";
 import { slotsCollection } from "../slot/slot.model.js";
 import type { SlotDocument } from "../slot/slot.interface.js";
+import {
+  expireActiveCheckoutForAppointment,
+  expireOverduePaymentsForPatient,
+} from "../payment/payment.service.js";
 import { appointmentsCollection } from "./appointment.model.js";
+import { releaseSlotForAppointment } from "./appointment.slot.js";
 import type {
   AppointmentDTO,
   AppointmentDocument,
@@ -114,6 +119,17 @@ function toAppointmentDTO(
   const canCancel =
     (doc.status === "pending" || doc.status === "confirmed") &&
     doc.startAt.getTime() > now.getTime();
+  const paymentStatus = doc.paymentStatus ?? "unpaid";
+  const paymentDeadline = doc.paymentDeadline ?? null;
+  const paymentExpired =
+    paymentStatus === "unpaid" &&
+    paymentDeadline !== null &&
+    paymentDeadline.getTime() <= now.getTime();
+  const canPay =
+    paymentStatus === "unpaid" &&
+    (doc.status === "pending" || doc.status === "confirmed") &&
+    doc.startAt.getTime() > now.getTime() &&
+    !paymentExpired;
   const dto: AppointmentDTO = {
     id: doc._id.toHexString(),
     code: doc.code,
@@ -138,6 +154,14 @@ function toAppointmentDTO(
     endTime: doc.endTime,
     mode: doc.mode,
     consultationFee: doc.consultationFee,
+    paymentStatus,
+    paymentDeadline: paymentDeadline ? paymentDeadline.toISOString() : null,
+    paidAt: doc.paidAt ? doc.paidAt.toISOString() : null,
+    canPay,
+    paymentExpired,
+    latestTransactionId: doc.latestTransactionId
+      ? doc.latestTransactionId.toHexString()
+      : null,
     cancelledAt: doc.cancelledAt ? doc.cancelledAt.toISOString() : null,
     cancelledBy: doc.cancelledBy ?? null,
     cancellationReason: doc.cancellationReason ?? null,
@@ -193,36 +217,16 @@ async function resolveUserIdsByPattern(pattern: RegExp): Promise<ObjectId[]> {
   return ids;
 }
 
-async function releaseSlotForAppointment(
-  appointment: AppointmentDocument,
-  now: Date,
-): Promise<void> {
-  // Release a cancelled appointment's slot only when it can still be rebooked.
-  // Past slots are marked blocked so they never appear as available.
-  const nextStatus =
-    appointment.startAt.getTime() > now.getTime() ? "available" : "blocked";
-  await slotsCollection().updateOne(
-    {
-      _id: appointment.slotId,
-      appointmentId: appointment._id,
-      status: "booked",
-    },
-    {
-      $set: {
-        status: nextStatus,
-        appointmentId: null,
-        updatedAt: now,
-      },
-    },
-  );
-}
-
 type AppointmentBookingBase = Omit<
   AppointmentDocument,
   | "_id"
   | "code"
   | "status"
   | "statusHistory"
+  | "paymentStatus"
+  | "paymentDeadline"
+  | "paidAt"
+  | "latestTransactionId"
   | "cancelledAt"
   | "cancelledBy"
   | "cancellationReason"
@@ -262,6 +266,10 @@ async function claimSlotAndInsertAppointment(
       _id: appointmentId,
       code: generateAppointmentCode(now),
       status: "pending",
+      paymentStatus: "unpaid",
+      paymentDeadline: null,
+      paidAt: null,
+      latestTransactionId: null,
       cancelledAt: null,
       cancelledBy: null,
       cancellationReason: null,
@@ -380,6 +388,7 @@ export async function listPatientAppointments(
   query: PatientAppointmentListQuery,
 ): Promise<{ appointments: AppointmentDTO[]; pagination: PaginationMeta }> {
   const now = new Date();
+  await expireOverduePaymentsForPatient(patientId, now);
   const filter: Filter<AppointmentDocument> = { patientId };
   applyScopeFilter(filter, query.scope, now);
   if (query.status !== "all") {
@@ -409,6 +418,8 @@ export async function getPatientAppointment(
   appointmentId: string,
 ): Promise<AppointmentDTO> {
   const objectId = toObjectId(appointmentId, "Appointment not found.");
+  const now = new Date();
+  await expireOverduePaymentsForPatient(patientId, now);
   const doc = await appointmentsCollection().findOne({
     _id: objectId,
     patientId,
@@ -416,7 +427,7 @@ export async function getPatientAppointment(
   if (!doc) {
     throw new ApiError(404, "Appointment not found.");
   }
-  return toAppointmentDTO(doc, new Date());
+  return toAppointmentDTO(doc, now);
 }
 
 export async function cancelPatientAppointment(
@@ -481,6 +492,7 @@ export async function cancelPatientAppointment(
   }
 
   await releaseSlotForAppointment(updated, now);
+  await expireActiveCheckoutForAppointment(updated._id, now);
   return toAppointmentDTO(updated, now);
 }
 
@@ -631,6 +643,13 @@ export async function updateOperatorAppointmentStatus(
 
   if (target === "cancelled") {
     await releaseSlotForAppointment(updated, now);
+  }
+  if (
+    target === "cancelled" ||
+    target === "no-show" ||
+    target === "completed"
+  ) {
+    await expireActiveCheckoutForAppointment(updated._id, now);
   }
 
   const patientMap = await getPatientMap([updated.patientId]);

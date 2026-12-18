@@ -5,8 +5,10 @@ import helmet from "helmet";
 import { allowedOrigins, env } from "./config/env.js";
 import type { Auth } from "./lib/auth.js";
 import { errorHandler, notFoundHandler } from "./middlewares/error.middleware.js";
+import { stripeWebhookHandler } from "./modules/payment/payment.webhook.controller.js";
 import { apiRouter } from "./routes/index.js";
 import { ApiError } from "./utils/ApiError.js";
+import { asyncHandler } from "./utils/asyncHandler.js";
 import { sendSuccess } from "./utils/sendResponse.js";
 
 export const API_PREFIX = "/api/v1";
@@ -32,6 +34,14 @@ export function createApp(auth: Auth) {
 
   // Better Auth must receive the raw request stream before the JSON body parser.
   app.all("/api/auth/*splat", toNodeHandler(auth));
+
+  // Stripe signature verification requires the raw request body, so mount the
+  // webhook before express.json() without disturbing other routes.
+  app.post(
+    `${API_PREFIX}/payments/webhook`,
+    express.raw({ type: "application/json" }),
+    asyncHandler(stripeWebhookHandler),
+  );
 
   app.use(express.json({ limit: "1mb" }));
   app.use(express.urlencoded({ extended: true, limit: "1mb" }));

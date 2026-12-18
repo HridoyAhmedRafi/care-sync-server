@@ -1,4 +1,5 @@
 import type { ObjectId } from "mongodb";
+import type { PaymentStatus } from "../payment/payment.interface.js";
 import type {
   ConsultationMode,
   ProviderType,
@@ -14,7 +15,7 @@ export type AppointmentStatus =
   | "cancelled"
   | "no-show";
 
-export type AppointmentActor = "patient" | "operator";
+export type AppointmentActor = "patient" | "operator" | "system";
 
 export interface AppointmentStatusEvent {
   status: AppointmentStatus;
@@ -46,6 +47,10 @@ export interface AppointmentDocument {
   mode: ConsultationMode;
   consultationFee: number;
   status: AppointmentStatus;
+  paymentStatus: PaymentStatus;
+  paymentDeadline: Date | null;
+  paidAt: Date | null;
+  latestTransactionId: ObjectId | null;
   cancelledAt: Date | null;
   cancelledBy: AppointmentActor | null;
   cancellationReason: string | null;
@@ -98,6 +103,12 @@ export interface AppointmentDTO {
   endTime: string;
   mode: ConsultationMode;
   consultationFee: number;
+  paymentStatus: PaymentStatus;
+  paymentDeadline: string | null;
+  paidAt: string | null;
+  canPay: boolean;
+  paymentExpired: boolean;
+  latestTransactionId: string | null;
   cancelledAt: string | null;
   cancelledBy: AppointmentActor | null;
   cancellationReason: string | null;

@@ -1,5 +1,9 @@
 import { appointmentsCollection } from "../modules/appointment/appointment.model.js";
 import { departmentsCollection } from "../modules/department/department.model.js";
+import {
+  stripeEventsCollection,
+  transactionsCollection,
+} from "../modules/payment/payment.model.js";
 import { providersCollection } from "../modules/provider/provider.model.js";
 import { slotsCollection } from "../modules/slot/slot.model.js";
 
@@ -101,5 +105,56 @@ export async function ensureIndexes(): Promise<void> {
     },
     { key: { slotId: 1 }, name: "appointment_slot" },
     { key: { status: 1, startAt: 1 }, name: "appointment_status_time" },
+    {
+      key: { paymentStatus: 1, paymentDeadline: 1 },
+      name: "appointment_payment_deadline",
+    },
+    {
+      key: { patientId: 1, paymentDeadline: 1 },
+      name: "appointment_patient_payment_deadline",
+    },
+  ]);
+
+  await transactionsCollection().createIndexes([
+    { key: { code: 1 }, name: "uniq_transaction_code", unique: true },
+    {
+      key: { appointmentId: 1 },
+      name: "uniq_active_transaction_appointment",
+      unique: true,
+      partialFilterExpression: { active: true },
+    },
+    {
+      key: { stripeCheckoutSessionId: 1 },
+      name: "uniq_transaction_checkout_session",
+      unique: true,
+      partialFilterExpression: { stripeCheckoutSessionId: { $type: "string" } },
+    },
+    {
+      key: { stripePaymentIntentId: 1 },
+      name: "transaction_payment_intent",
+      partialFilterExpression: { stripePaymentIntentId: { $type: "string" } },
+    },
+    {
+      key: { patientId: 1, createdAt: -1 },
+      name: "transaction_patient_created",
+    },
+    {
+      key: { appointmentId: 1, createdAt: -1 },
+      name: "transaction_appointment_created",
+    },
+    {
+      key: { providerId: 1, createdAt: -1 },
+      name: "transaction_provider_created",
+    },
+    {
+      key: { status: 1, createdAt: -1 },
+      name: "transaction_status_created",
+    },
+    { key: { createdAt: -1 }, name: "transaction_created" },
+  ]);
+
+  await stripeEventsCollection().createIndexes([
+    { key: { eventId: 1 }, name: "uniq_stripe_event_id", unique: true },
+    { key: { processedAt: -1 }, name: "stripe_event_processed" },
   ]);
 }
