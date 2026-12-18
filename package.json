@@ -5,7 +5,7 @@
   "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "build": "tsc -p tsconfig.json",
+    "build": "tsup",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "seed:admin": "tsx src/scripts/seed-admin.ts",
@@ -25,6 +25,7 @@
     "helmet": "^9.0.0",
     "jose": "^6.3.1",
     "mongodb": "^7.10.1",
+    "tsup": "^9.0.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

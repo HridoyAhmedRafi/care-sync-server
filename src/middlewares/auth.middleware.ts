@@ -22,7 +22,10 @@ export const requireAuth: RequestHandler = async (
   try {
     const token = extractBearerToken(req.headers.authorization);
     if (!token) {
-      throw new ApiError(401, "Authentication required. Provide a Bearer token.");
+      throw new ApiError(
+        401,
+        "Authentication required. Provide a Bearer token.",
+      );
     }
 
     let payload;
@@ -50,6 +53,7 @@ export const requireAuth: RequestHandler = async (
 
 export function requireRole(...roles: Role[]): RequestHandler {
   return (req: Request, _res: Response, next: NextFunction) => {
+    
     if (!req.authUser) {
       next(new ApiError(401, "Authentication required."));
       return;
