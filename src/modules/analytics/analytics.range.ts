@@ -46,11 +46,16 @@ function resolvePresetDates(
       return { from: addDaysToDateString(today, -29), to: today };
     case "month": {
       const year = now.getUTCFullYear();
-      const month = String(now.getUTCMonth() + 1).padStart(2, "0");
-      return { from: `${year}-${month}-01`, to: today };
+      const monthIndex = now.getUTCMonth();
+      const month = String(monthIndex + 1).padStart(2, "0");
+      const lastDay = new Date(Date.UTC(year, monthIndex + 1, 0));
+      return { from: `${year}-${month}-01`, to: utcDateString(lastDay) };
     }
     case "year":
-      return { from: `${now.getUTCFullYear()}-01-01`, to: today };
+      return {
+        from: `${now.getUTCFullYear()}-01-01`,
+        to: `${now.getUTCFullYear()}-12-31`,
+      };
   }
 }
 
@@ -61,6 +66,10 @@ function getGranularity(days: number): TrendGranularity {
 /**
  * Resolves a validated preset or custom range into inclusive UTC calendar
  * dates and a half-open [fromDate, toDateExclusive) timestamp window.
+ *
+ * Trailing presets (`today`, `7d`, `30d`) end on the current UTC day, while
+ * calendar presets (`month`, `year`) cover the full period so upcoming
+ * appointments scheduled later in the current month/year are included.
  */
 export function resolveAnalyticsRange(
   preset: AnalyticsRangePreset,
