@@ -506,6 +506,19 @@ Repository state: Phases 1–9 are implemented and verified (server foundation, 
 - Temporary verification accounts and auth records were cleaned up. Final verification database counts showed no remaining temporary Phase 10 users; `.env` files were not modified.
 - No source bug was discovered that required a fix, and no duplicate implementation or unnecessary refactor was found.
 
+### Global Error Handling & API Resilience
+- `npm test` — 21/21 passed, including 18 Phase 10 AI tests and 3 centralized error-middleware tests.
+- `npm run typecheck` — passed.
+- Centralized Express handling verified for API validation, authentication, authorization, payload size, unknown routes and unexpected errors.
+- Unknown API endpoints return `{ success: false, message: "API endpoint not found." }` with HTTP `404`, without echoing the method or private URL path.
+- Malformed JSON returns `400 Invalid JSON payload`.
+- Payloads over the 1 MB JSON limit return `413 Request payload is too large.`
+- Invalid Bearer tokens return the existing safe `401` authentication/session messages.
+- Unexpected non-`ApiError` exceptions always return the generic `500 Internal server error` body; provider/database details, secrets and stack traces are never returned.
+- Live verification found no stack or secret values in 404, 400, 413 or 401 responses.
+- Development server 500 errors are logged on the server for operators/developers, but the client never receives stack information.
+- Known limitation: unexpected database outages or process-level failures still depend on the existing Express process and infrastructure restart; no retry queue or distributed circuit breaker was added.
+
 ## Pending tasks
 
 - Await explicit user approval before starting any Phase 11 or other next-phase work. Do not start automatically.

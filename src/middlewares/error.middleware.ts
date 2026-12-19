@@ -1,9 +1,9 @@
 import type { ErrorRequestHandler, RequestHandler } from "express";
-import { ApiError } from "../utils/ApiError.js";
 import { env } from "../config/env.js";
+import { ApiError } from "../utils/ApiError.js";
 
-export const notFoundHandler: RequestHandler = (req, _res, next) => {
-  next(new ApiError(404, `Route not found: ${req.method} ${req.originalUrl}`));
+export const notFoundHandler: RequestHandler = (_req, _res, next) => {
+  next(new ApiError(404, "API endpoint not found."));
 };
 
 export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
@@ -18,10 +18,14 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
   } else if (error instanceof SyntaxError && "status" in error && error.status === 400) {
     statusCode = 400;
     message = "Invalid JSON payload";
-  } else if (error instanceof Error) {
-    if (env.NODE_ENV !== "production") {
-      message = error.message;
-    }
+  } else if (
+    typeof error === "object" &&
+    error !== null &&
+    "status" in error &&
+    error.status === 413
+  ) {
+    statusCode = 413;
+    message = "Request payload is too large.";
   }
 
   if (statusCode >= 500 && env.NODE_ENV !== "test") {
@@ -34,9 +38,6 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
   };
 
   if (details !== undefined) body.details = details;
-  if (env.NODE_ENV === "development" && error instanceof Error) {
-    body.stack = error.stack;
-  }
 
   res.status(statusCode).json(body);
 };
