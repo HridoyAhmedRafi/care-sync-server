@@ -40,7 +40,8 @@ src/
   routes/       API route composition and health endpoint
   scripts/      Admin and department seed commands
   app.ts        Express app and middleware setup
-  server.ts     Database bootstrap, HTTP listener, worker, and shutdown
+  server.ts     Local database bootstrap, HTTP listener, worker, and shutdown
+  index.ts      Vercel Function entry point with cached database bootstrap
 ```
 
 Feature routes are mounted under `/api/v1`; Better Auth endpoints use
@@ -120,95 +121,74 @@ in the Google OAuth client.
 The configured automated tests do not constitute a complete regression suite
 for every earlier project phase.
 
-## Render deployment preparation
+## Vercel deployment
 
-This server is prepared for a Render **Web Service** running as a long-lived
-Node.js process. It is not a serverless function: startup connects to MongoDB,
-creates indexes, initializes Better Auth, starts the HTTP listener, and runs an
-in-process payment-expiry worker. `render.yaml` describes the service settings
-below; it does not deploy the service by itself. Automatic deploy triggers are
-disabled in the Blueprint.
+Vercel is the deployment target for both CareSync repositories. The Vercel
+Function entry point is `src/index.ts`, which exports an Express application
+without calling `app.listen()`. `vercel.json` routes all paths to that function.
+The first request in a warm function instance connects to MongoDB, ensures
+indexes, and creates Better Auth once; the MongoDB Native Driver client and
+initialized application are reused for subsequent requests in that instance.
 
-| Render setting | Value |
-| --- | --- |
-| Service type | Web Service |
-| Runtime | Node |
-| Node.js version | `24.24.0` (pinned by `.node-version`; matches the runtime used for verification) |
-| Instances | One instance; the payment worker and AI rate limiter are process-local |
-| Build command | `npm ci && npm run build` |
-| Start command | `npm start` |
-| Health-check path | `/api/v1/health` |
-
-Use the repository root as the service root. Choose the Render region and an
-always-on plan suitable for production; those cost and account decisions are
-intentionally not encoded in `render.yaml`. The service listens on Render's
-injected `PORT`. Do not run `npm run dev` in production.
+The local `src/server.ts` entry point remains available for `npm run dev` and
+`npm start`. `npm run build` uses tsup to emit the local server and function
+entry bundles in `dist/`; Vercel compiles the configured TypeScript function
+source with its Node.js runtime. Use the repository root as the Vercel project
+root and do not set a custom output directory.
 
 ### Production environment
 
-Configure these values in the Render service environment before deployment:
+Configure these values in the **server** Vercel project's Production
+environment:
 
 - `NODE_ENV=production`.
-- `MONGODB_URI` — the MongoDB Atlas connection URI. Permit the Render service
-  to reach the Atlas cluster; keep credentials in Render's environment settings.
-- `DB_NAME` — the application database name (the Blueprint defaults it to
-  `care-sync-db`).
-- `BETTER_AUTH_URL` — the service's public HTTPS base URL, without a trailing
-  slash (for example, the service's own `https://<service-name>.onrender.com`
-  URL). This value must match the API URL used by the client and is the Better
-  Auth/JWT issuer and audience.
-- `BETTER_AUTH_SECRET` — a stable, strong secret. The Blueprint asks Render to
-  generate it; do not replace it on routine redeploys.
-- `CLIENT_URL` — the exact deployed client origin, such as
-  `https://<client-domain>`. Multiple allowed origins can be comma-separated.
-- `PORT` is supplied by Render; do not hardcode it in service settings.
+- `MONGODB_URI` and `DB_NAME` for the MongoDB database.
+- `BETTER_AUTH_URL` — the server's public HTTPS origin, without a trailing
+  slash. Production value: `https://care-sync-server-iota.vercel.app`.
+- `BETTER_AUTH_SECRET` — a stable, strong secret stored only in the server
+  project's environment.
+- `CLIENT_URL` — the exact browser client origin, without a path. Production
+  value: `https://care-sync-client-tawny.vercel.app`. Multiple allowed client
+  origins may be comma-separated.
 
-The production schema explicitly requires `MONGODB_URI` and
-`BETTER_AUTH_SECRET`. `BETTER_AUTH_URL` and `CLIENT_URL` have local-development
-defaults in code, but must be set to their public production URLs for auth,
-cookies, and CORS to work. Optional integrations remain controlled by the
-environment variables listed above: `GOOGLE_CLIENT_ID` and
-`GOOGLE_CLIENT_SECRET` together, `IMGBB_API_KEY`, `STRIPE_SECRET_KEY`,
+The **client** Vercel project uses
+`NEXT_PUBLIC_API_URL=https://care-sync-server-iota.vercel.app`. It is public
+configuration and must not contain credentials. CORS and Better Auth trusted
+origins both use `CLIENT_URL`; its value is trimmed and trailing slashes are
+removed before exact origin matching. Do not include an API path in either
+origin variable.
+
+Optional server integrations remain controlled by `GOOGLE_CLIENT_ID`,
+`GOOGLE_CLIENT_SECRET`, `IMGBB_API_KEY`, `STRIPE_SECRET_KEY`,
 `STRIPE_WEBHOOK_SECRET`, `STRIPE_SUCCESS_URL`, `STRIPE_CANCEL_URL`,
-`GEMINI_API_KEY`, and `GEMINI_MODEL`. `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and
-`ADMIN_NAME` are only needed when running the admin seed command. Never place
-these secrets in `render.yaml`.
+`GEMINI_API_KEY`, and `GEMINI_MODEL`. Never put these credentials in the
+client project or a `NEXT_PUBLIC_*` variable.
 
-Configure the Google OAuth authorized redirect URI with the deployed API
-callback URL. Register the Stripe webhook at
-`https://<api-domain>/api/v1/payments/webhook` and set the success/cancel URLs
-to the deployed client routes when enabling payments. These are manual
-third-party setup steps; this repository change performs no deployment or
-service configuration.
+Register the Google OAuth callback
+`https://care-sync-server-iota.vercel.app/api/auth/callback/google` in Google
+Cloud. Register the Stripe webhook at
+`https://care-sync-server-iota.vercel.app/api/v1/payments/webhook`. The webhook
+route continues to receive the raw request body before JSON parsing for Stripe
+signature verification.
 
-### Startup and health checks
+### Serverless limitations
 
-The process validates environment variables before bootstrap. In production it
-must connect to MongoDB and finish `ensureIndexes()` before listening, so bad
-credentials, network access, or conflicting existing index data prevent the
-service from becoming healthy. Render's HTTP check accepts the health route's
-`200` response. The endpoint reports the database connection state captured by
-the process, but it does not issue a fresh MongoDB ping on each check; it is not
-a full database-readiness probe.
+The 15-second payment-expiry worker is intentionally started only by the local
+long-running `src/server.ts`; it is not started by the Vercel Function. Payment
+deadline checks and expiry reconciliation still run on relevant API requests
+and Stripe webhooks, but cancellation and slot release can be delayed when no
+request or webhook arrives after a deadline. No external scheduler is
+configured. The AI rate limiter is process-local and therefore is not a
+globally shared limit across Vercel function instances. Better Auth's
+in-memory rate limits have the same instance-scoped limitation.
 
-Render sends SIGTERM during service shutdown. The server stops the expiry
-worker, closes the HTTP listener, and disconnects MongoDB after the listener
-closes. Keep the service at one instance: the payment-expiry worker, Better Auth
-rate limits, and AI rate-limit state are process-local and are not coordinated
-across multiple instances. Better Auth's production defaults enable in-memory
-rate limiting; the AI assistant allows 10 requests per authenticated user per
-5 minutes. The API has no general application-wide rate limiter. Avoid scaling
-to multiple instances until process-local features are coordinated, and
-configure health monitoring, restart behavior, and suitable edge-level abuse
-protection before public launch.
-
-The general JSON request limit is 1 MiB. Authenticated image uploads use a
-route-specific 8 MiB JSON limit to support the client's maximum 5 MiB image
-after base64 encoding; request authentication runs before that larger parser.
-
-The prior `vercel.json` was removed because it pointed Vercel at
-`dist/server.js`, which runs bootstrap and `app.listen()` rather than exporting
-a serverless handler. This project remains a long-running Express service.
+The function bootstraps the database and indexes on its first request, so a
+database connectivity or index-creation failure returns a safe API error. The
+health endpoint reports the database connection state captured by that
+function instance; it does not issue a fresh database ping for every request.
+The general JSON request limit is 1 MiB. Authenticated image uploads use the
+route-specific 8 MiB limit to accommodate the client's maximum 5 MiB image
+after base64 encoding.
 
 ## Environment variables
 
