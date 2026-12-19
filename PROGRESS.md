@@ -8,7 +8,7 @@ Express API server for CareSync, a healthcare appointment booking and telehealth
 
 Phase 9 — Analytics (complete; awaiting explicit approval before Phase 10).
 
-Repository state: Phases 1–8 are implemented and verified (server foundation, authentication, departments, provider profiles, admin verification, public catalog discovery, ImgBB image uploads, slots, atomic booking, patient/operator/admin appointment workflows, Stripe Checkout payments with 15-minute deadline, verified webhooks, expiry worker, receipts and admin transaction audit, Phase 8 digital prescriptions and reviews/ratings with moderation). Phase 9 adds read-only analytics: operator practice analytics scoped to the authenticated operator's own approved active provider, and platform-wide admin analytics (overview, provider performance, revenue) with UTC date-range filters, MongoDB aggregation pipelines, verified-paid-only revenue, hidden-review exclusion and consistent appointment/payment/review date bases. The AI assistant remains unimplemented.
+Repository state: Phases 1–8 are implemented and verified (server foundation, authentication, departments, provider profiles, admin verification, public catalog discovery, ImgBB image uploads, slots, atomic booking, patient/operator/admin appointment workflows, Stripe Checkout payments with 15-minute deadline, verified webhooks, expiry worker, receipts and admin transaction audit, Phase 8 digital prescriptions and reviews/ratings with moderation). Phase 9 adds read-only analytics: operator practice analytics scoped to the authenticated operator's own approved active provider, and platform-wide admin analytics (overview, provider performance, revenue) with UTC date-range filters, MongoDB aggregation pipelines, verified-paid-only revenue, hidden-review exclusion and consistent appointment/payment/review date bases. The AI assistant remains unimplemented. Two pre-Phase 10 corrections are also complete: appointment DTOs now include the configured `paymentCurrency` so the operator appointment detail dialog can show informational payment status/amount/currency, and the client public navbar/AI placeholder were aligned without adding any backend AI functionality.
 
 ## Completed tasks
 
@@ -246,6 +246,20 @@ Repository state: Phases 1–8 are implemented and verified (server foundation, 
 - **Limitations**: analytics remains UTC-only (no per-user timezone selection); `today`, `7d` and `30d` intentionally still exclude future-dated appointments; appointments in a future month/year require selecting that period or a custom range; no new preset (e.g. Upcoming/All time) was added.
 - **Verification**: see `Verification results` → `Analytics Future-Dated Appointment Range Fix`.
 
+### Pre-Phase 10 Corrections (post-Phase 9)
+- **Appointment payment currency exposure (Correction 1 server companion)**:
+  - Added `paymentCurrency: string` to `AppointmentDTO` in `src/modules/appointment/appointment.interface.ts`.
+  - `toAppointmentDTO` in `src/modules/appointment/appointment.service.ts` now returns `paymentCurrency: PAYMENT_CURRENCY` (`"usd"` from `src/lib/stripe.ts`) alongside the existing authoritative `paymentStatus`, `paymentDeadline`, `paidAt`, `canPay`, `paymentExpired` and `latestTransactionId` fields, so operator/patient/admin appointment responses expose the currency for the stored consultation fee.
+  - No payment state was inferred or changed; no Stripe/transaction internals were added to the DTO; no appointment transition, RBAC or payment-based confirmation rule was modified. Unpaid appointments remain confirmable through the existing operator status endpoint.
+  - No backend AI route or functionality was added; the client `/ai-health-assistant` entry point is a static informational placeholder.
+- **Limitations**: payment statuses remain `unpaid|paid|failed|expired` (no separate `pending` state); currency is the single server-configured `PAYMENT_CURRENCY` (`usd`) because appointments do not store a per-appointment currency/breakdown.
+- **Verification**: see `Verification results` -> `Pre-Phase 10 Corrections`.
+
+### Changed / created files (Pre-Phase 10 Corrections)
+- `src/modules/appointment/appointment.interface.ts`
+- `src/modules/appointment/appointment.service.ts`
+- `PROGRESS.md`
+
 ### Changed / created files (Analytics Future-Dated Appointment Range Fix)
 - `src/modules/analytics/analytics.range.ts`
 - `PROGRESS.md`
@@ -292,6 +306,13 @@ Repository state: Phases 1–8 are implemented and verified (server foundation, 
 - `PROGRESS.md`
 
 ## Verification results
+
+### Pre-Phase 10 Corrections (post-Phase 9)
+- `npx tsc --noEmit` — passed.
+- `npm run build` (tsup) — passed (`dist/server.js` ESM bundle built successfully).
+- `phase9-server-test.mjs` — **99/99 checks passed** (Phase 1–9 API regression including operator/patient/admin appointments, payments, analytics and RBAC; no regressions from the appointment DTO addition).
+- Client companion live API/DB + headless Chrome verification (`correction-verify.mjs`) — **44/44 checks passed**, covering operator/patient/admin appointment API `paymentCurrency: "usd"` and stored payment states `paid`/`failed`/`expired`/`unpaid`, operator detail display of status/amount/currency without Stripe internals, unpaid Confirm remaining enabled and succeeding, fresh detail/focus refresh updating payment status, and public navbar/AI placeholder behavior.
+- Test cleanup removed only temporary verification users/provider/slots/appointments/transactions; baseline and post-cleanup counts matched (`user=6, providers=3, departments=6, appointments=12, transactions=5, reviews=1, slots=30, prescriptions=3`). No Git commits or pushes were performed; `.env` files were unchanged; Phase 10 was not started.
 
 ### Analytics Future-Dated Appointment Range Fix (post-Phase 9 follow-up)
 - `npx tsc --noEmit` — passed.
@@ -443,6 +464,7 @@ Repository state: Phases 1–8 are implemented and verified (server foundation, 
 ## Pending tasks
 
 - Await explicit approval before starting Phase 10 (AI assistant or other next-phase work). Do not start automatically.
+- Pre-Phase 10 correction limitations: appointment payment display is informational only; `paymentCurrency` is always the configured `PAYMENT_CURRENCY` (`usd`) and the amount uses `consultationFee` (no per-appointment currency or fee breakdown); payment statuses are limited to `unpaid`/`paid`/`failed`/`expired` (no `pending` state); appointment transitions remain payment-independent; the client `/ai-health-assistant` page is a placeholder with no backend AI integration.
 - Phase 9 limitations: analytics ranges are UTC-only (no per-user timezone selection); `custom` ranges are capped at 366 inclusive days; admin snapshot counts (users, providers, verification overview) are all-time and intentionally not date-filtered; appointment metrics use `startAt`, revenue uses paid transaction `paidAt` (deduped per appointment, USD only) and ratings use visible review `createdAt`, so metrics can differ across date bases by design; trend granularity is automatic (`day` ≤31 days, else `month`); no CSV/PDF export, scheduled reports or real-time streaming; provider performance pagination is capped by the standard page-size validation; revenue reflects recorded paid transactions and does not perform currency conversion or refunds/net adjustments.
 - Phase 8 limitations: prescriptions are immutable once issued (no edit/void/refill endpoint); print/download documents are self-contained HTML (no PDF generation or e-signature); reviews can be edited repeatedly (`editedAt` updated) and keep their moderation visibility; reviews are only accepted for completed appointments with doctor providers (clinic appointments are not review-eligible); rating summary is recomputed synchronously on each review mutation using a per-provider revision guard (no scheduled re-aggregation job; legacy providers without rating fields are handled via fallback defaults and `$inc`).
 - Phase 7 production setup: register the Render Stripe webhook endpoint (`https://<api-domain>/api/v1/payments/webhook`) in Stripe Dashboard for the five handled event types, set production `STRIPE_SECRET_KEY`/`STRIPE_WEBHOOK_SECRET` (use live-mode keys only when ready for real payments; tests used test mode only), set `STRIPE_SUCCESS_URL`/`STRIPE_CANCEL_URL` to the deployed client URLs, and ensure `CLIENT_URL` includes the production Vercel origin.

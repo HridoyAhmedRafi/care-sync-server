@@ -20,6 +20,7 @@ import {
   expireActiveCheckoutForAppointment,
   expireOverduePaymentsForPatient,
 } from "../payment/payment.service.js";
+import { PAYMENT_CURRENCY } from "../../lib/stripe.js";
 import { appointmentsCollection } from "./appointment.model.js";
 import { releaseSlotForAppointment } from "./appointment.slot.js";
 import type {
@@ -209,6 +210,7 @@ function toAppointmentDTO(
     mode: doc.mode,
     consultationFee: doc.consultationFee,
     paymentStatus,
+    paymentCurrency: PAYMENT_CURRENCY,
     paymentDeadline: paymentDeadline ? paymentDeadline.toISOString() : null,
     paidAt: doc.paidAt ? doc.paidAt.toISOString() : null,
     canPay,
