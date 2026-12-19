@@ -32,6 +32,8 @@ const envSchema = z
     ADMIN_EMAIL: optionalNonEmptyString,
     ADMIN_PASSWORD: optionalNonEmptyString,
     ADMIN_NAME: optionalNonEmptyString,
+    GEMINI_API_KEY: optionalNonEmptyString,
+    GEMINI_MODEL: z.string().trim().min(1).default("gemini-3.5-flash-lite"),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === "production" && !env.MONGODB_URI) {
@@ -91,3 +93,5 @@ export const isStripeConfigured = Boolean(env.STRIPE_SECRET_KEY);
 export const isStripeWebhookConfigured = Boolean(
   env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET,
 );
+
+export const isGeminiConfigured = Boolean(env.GEMINI_API_KEY);

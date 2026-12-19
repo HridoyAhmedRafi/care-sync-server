@@ -620,6 +620,30 @@ export async function listFeaturedSpecialists(limit = 6): Promise<PublicProvider
   return mapPublicProviders(docs, "doctor");
 }
 
+export async function listPublicDoctorsByDepartmentIds(
+  departmentIds: ObjectId[],
+  limit = 6,
+): Promise<PublicProviderDTO[]> {
+  if (departmentIds.length === 0) return [];
+  const safeLimit = Math.min(Math.max(Math.trunc(limit), 1), 12);
+  const docs = await providersCollection()
+    .find({
+      ...PUBLIC_FILTER,
+      providerType: "doctor",
+      departmentIds: { $in: departmentIds },
+    })
+    .sort({
+      ratingAverage: -1,
+      ratingCount: -1,
+      experienceYears: -1,
+      createdAt: -1,
+      _id: 1,
+    })
+    .limit(safeLimit)
+    .toArray();
+  return mapPublicProviders(docs, "doctor");
+}
+
 export async function listPublicLocations(): Promise<string[]> {
   const locations = await providersCollection().distinct("location", PUBLIC_FILTER);
   return locations

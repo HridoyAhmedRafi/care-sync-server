@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { adminRouter } from "../modules/admin/admin.route.js";
+import { aiRouter } from "../modules/ai/ai.route.js";
 import { appointmentRouter } from "../modules/appointment/appointment.route.js";
 import { authRouter } from "../modules/auth/auth.route.js";
 import { departmentRouter } from "../modules/department/department.route.js";
@@ -24,6 +25,7 @@ apiRouter.use(healthRouter);
 apiRouter.use("/auth", authRouter);
 apiRouter.use("/operator", operatorRouter);
 apiRouter.use("/admin", adminRouter);
+apiRouter.use("/ai", aiRouter);
 apiRouter.use("/appointments", appointmentPrescriptionRouter);
 apiRouter.use("/appointments", appointmentRouter);
 apiRouter.use("/prescriptions", prescriptionRouter);
