@@ -6,9 +6,16 @@ Express API server for CareSync, a healthcare appointment booking and telehealth
 
 ## Current development phase
 
-Phase 10 — AI Health Assistant (complete; awaiting explicit approval before any next-phase work).
+Phase 11 — Milestone 1 (Documentation & Environment Setup) is complete. Await explicit approval before starting Milestone 2; no Milestone 2 work has begun.
 
 Repository state: Phases 1–9 are implemented and verified (server foundation, authentication, departments, provider profiles, admin verification, public catalog discovery, ImgBB image uploads, slots, atomic booking, patient/operator/admin appointment workflows, Stripe Checkout payments with 15-minute deadline, verified webhooks, expiry worker, receipts and admin transaction audit, Phase 8 digital prescriptions and reviews/ratings with moderation, Phase 9 read-only operator/admin analytics). Phase 10 adds the backend-only AI Health Assistant at `POST /api/v1/ai/health-assistant` (patient `user` role only): Google AI Studio Gemini via the official `@google/genai` SDK, deterministic emergency pre-screen, strict Zod request/response validation, in-memory per-user rate limiting, safety-hardened system instructions, sanitized plain-text replies, and database-backed department/doctor recommendations kept separate from AI guidance. No conversations or new medical data are stored. Two pre-Phase 10 corrections remain intact: appointment DTOs expose the configured `paymentCurrency` for informational operator payment display, and the client public navbar exposes the AI Health Assistant route (now a working chat UI in Phase 10).
+
+### Phase 11 — Milestone 1: Documentation & Environment Setup
+- Added a server README describing the existing API, architecture, scripts, local setup, external integrations, and validated environment variables.
+- Reviewed and annotated `.env.example` with safe local examples and explicit replacement placeholders; no actual `.env` file was read or changed.
+- Verified the documented npm commands against `package.json` and compared environment example names with `src/config/env.ts` and seed-script usage.
+- Documented that `STRIPE_PUBLISHABLE_KEY` is accepted by validation but is not currently used by server source.
+- Milestone 1 is complete. Await approval before Milestone 2.
 
 ## Completed tasks
 
@@ -521,7 +528,7 @@ Repository state: Phases 1–9 are implemented and verified (server foundation, 
 
 ## Pending tasks
 
-- Await explicit user approval before starting any Phase 11 or other next-phase work. Do not start automatically.
+- Phase 11 Milestone 1 documentation is complete. Await explicit user approval before starting Milestone 2; do not start it automatically.
 - Pre-Phase 10 correction limitations: appointment payment display is informational only; `paymentCurrency` is always the configured `PAYMENT_CURRENCY` (`usd`) and the amount uses `consultationFee` (no per-appointment currency or fee breakdown); payment statuses are limited to `unpaid`/`paid`/`failed`/`expired` (no `pending` state); appointment transitions remain payment-independent. The client `/ai-health-assistant` page is now the working Phase 10 patient chat UI (the earlier placeholder has been replaced).
 - Phase 10 limitations: AI uses Google AI Studio Gemini through the official `@google/genai` SDK with default `gemini-3.5-flash-lite` (`GEMINI_MODEL` override); free-tier upstream can intermittently return 503/429 or slow responses (mapped to safe retryable errors). Rate limiting is in-memory per user/process (10 requests / 5 minutes, resets on restart, not shared across instances). No conversation persistence or server-side memory — only bounded client-supplied history (max 6 messages / 4000 chars) is forwarded with `store: false`. Emergency detection is a deterministic keyword/regex pre-screen plus Gemini `isEmergency` flag, not a medical device. Recommendations only include active departments and approved+active doctor providers (departments with clinics but no approved doctor return empty doctor lists). AI replies are sanitized plain text (no markdown rendering) and require live network access to Gemini; no AI actions can mutate bookings, payments, prescriptions or medical data.
 - Phase 9 limitations: analytics ranges are UTC-only (no per-user timezone selection); `custom` ranges are capped at 366 inclusive days; admin snapshot counts (users, providers, verification overview) are all-time and intentionally not date-filtered; appointment metrics use `startAt`, revenue uses paid transaction `paidAt` (deduped per appointment, USD only) and ratings use visible review `createdAt`, so metrics can differ across date bases by design; trend granularity is automatic (`day` ≤31 days, else `month`); no CSV/PDF export, scheduled reports or real-time streaming; provider performance pagination is capped by the standard page-size validation; revenue reflects recorded paid transactions and does not perform currency conversion or refunds/net adjustments.
@@ -583,7 +590,7 @@ Repository state: Phases 1–9 are implemented and verified (server foundation, 
 
 ## Next recommended task
 
-Phase 10 (AI Health Assistant — backend-only patient endpoint `POST /api/v1/ai/health-assistant` using Google AI Studio Gemini via `@google/genai`, deterministic emergency pre-screen, strict validation, per-user rate limiting, sanitized plain-text safety-hardened replies, and DB-backed department/doctor recommendations separate from AI guidance, with no conversation persistence) is complete and left uncommitted for manual Git handling. Stop here and await explicit user approval before starting any Phase 11 or other next-phase work. Do not start further phases automatically.
+Phase 11 Milestone 1 (Documentation & Environment Setup) is complete. Await explicit user approval before starting Milestone 2. Do not start Milestone 2 automatically.
 
 ## Development notes for another AI coding agent
 
