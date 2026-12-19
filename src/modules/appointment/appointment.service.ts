@@ -22,6 +22,10 @@ import {
 } from "../payment/payment.service.js";
 import { PAYMENT_CURRENCY } from "../../lib/stripe.js";
 import { appointmentsCollection } from "./appointment.model.js";
+import {
+  buildPatientCancellationFilter,
+  canPatientCancelAppointment,
+} from "./appointment.cancellation.js";
 import { releaseSlotForAppointment } from "./appointment.slot.js";
 import type {
   AppointmentDTO,
@@ -171,9 +175,7 @@ function toAppointmentDTO(
   patient?: AppointmentPatientSummaryDTO | null,
   links: AppointmentLinkMaps = EMPTY_LINK_MAPS,
 ): AppointmentDTO {
-  const canCancel =
-    (doc.status === "pending" || doc.status === "confirmed") &&
-    doc.startAt.getTime() > now.getTime();
+  const canCancel = canPatientCancelAppointment(doc.status, doc.startAt, now);
   const paymentStatus = doc.paymentStatus ?? "unpaid";
   const paymentDeadline = doc.paymentDeadline ?? null;
   const paymentExpired =
@@ -540,6 +542,9 @@ export async function cancelPatientAppointment(
   if (existing.status === "no-show") {
     throw new ApiError(400, "No-show appointments cannot be cancelled.");
   }
+  if (existing.status !== "pending") {
+    throw new ApiError(400, "Only pending appointments can be cancelled.");
+  }
   if (existing.startAt.getTime() <= now.getTime()) {
     throw new ApiError(400, "Past appointments cannot be cancelled.");
   }
@@ -552,12 +557,7 @@ export async function cancelPatientAppointment(
     note: reason ?? "Cancelled by patient",
   };
   const updated = await appointmentsCollection().findOneAndUpdate(
-    {
-      _id: objectId,
-      patientId,
-      status: { $in: ["pending", "confirmed"] },
-      startAt: { $gt: now },
-    },
+    buildPatientCancellationFilter(objectId, patientId, now),
     {
       $set: {
         status: "cancelled",

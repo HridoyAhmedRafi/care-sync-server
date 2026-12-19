@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "seed:admin": "tsx src/scripts/seed-admin.ts",
     "seed:departments": "tsx src/scripts/seed-departments.ts",
-    "test": "node --import tsx --test src/modules/ai/ai.safety.test.ts src/modules/ai/ai.validation.test.ts src/modules/ai/ai.rate-limit.test.ts src/modules/ai/ai.gemini.test.ts src/modules/ai/ai.service.test.ts src/middlewares/error.middleware.test.ts"
+    "test": "node --import tsx --test src/modules/ai/ai.safety.test.ts src/modules/ai/ai.validation.test.ts src/modules/ai/ai.rate-limit.test.ts src/modules/ai/ai.gemini.test.ts src/modules/ai/ai.service.test.ts src/modules/appointment/appointment.cancellation.test.ts src/middlewares/error.middleware.test.ts"
   },
   "keywords": [],
   "author": "",

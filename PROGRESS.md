@@ -49,6 +49,13 @@ Repository state: Phases 1–9 are implemented and verified (server foundation, 
 - No CI workflow files were present, and none were created. No deployment was performed.
 - Production risks remain: keep one server instance while the payment expiry worker, Better Auth rate limits, and AI limiter are process-local; no general API-wide limiter is configured, so verify suitable edge-level abuse protection; use monitored automatic restarts; manually verify production OAuth/CORS, Stripe webhook, MongoDB access/index state, and provider credentials before launch.
 
+### Patient appointment cancellation correction
+- Patient cancellation is now permitted only while an appointment is `pending`; the response DTO no longer advertises cancellation for confirmed or later statuses.
+- The cancellation endpoint verifies the patient owner and uses a single-document conditional update requiring that same owner, `status: "pending"`, and a future appointment start. If operator confirmation wins the race, the patient's update matches no document and returns `409`; operator/admin cancellation behavior is unchanged.
+- Added focused unit tests for the patient cancellation status/date rule, ownership/status/date constraints in the atomic filter, and the confirmation-first race condition.
+- `npm test` — passed, 24/24 tests (including 3 new cancellation tests); `npm run typecheck` — passed; `npm run build` — passed.
+- Tests use the repository's existing Node test runner and no database or production credentials. Database-level route integration and a live concurrent request were not run.
+
 ## Completed tasks
 
 ### Phase 1
