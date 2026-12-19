@@ -10,6 +10,13 @@ Phase 11 — Milestone 5 (Security Hardening & Final QA) is complete. The curren
 
 Repository state: Phases 1–9 are implemented and verified (server foundation, authentication, departments, provider profiles, admin verification, public catalog discovery, ImgBB image uploads, slots, atomic booking, patient/operator/admin appointment workflows, Stripe Checkout payments with 15-minute deadline, verified webhooks, expiry worker, receipts and admin transaction audit, Phase 8 digital prescriptions and reviews/ratings with moderation, Phase 9 read-only operator/admin analytics). Phase 10 adds the backend-only AI Health Assistant at `POST /api/v1/ai/health-assistant` (patient `user` role only): Google AI Studio Gemini via the official `@google/genai` SDK, deterministic emergency pre-screen, strict Zod request/response validation, in-memory per-user rate limiting, safety-hardened system instructions, sanitized plain-text replies, and database-backed department/doctor recommendations kept separate from AI guidance. No conversations or new medical data are stored. Two pre-Phase 10 corrections remain intact: appointment DTOs expose the configured `paymentCurrency` for informational operator payment display, and the client public navbar exposes the AI Health Assistant route (now a working chat UI in Phase 10).
 
+### Role-based dashboard profile update API
+- Added authenticated `PATCH /api/v1/auth/me`. The target identity comes only from `req.authUser.id`; the request body cannot select a user ID. MongoDB Native Driver update logic only writes `name` and `image`.
+- Added a strict Zod schema that rejects email, role, account type, approval status, verification status, IDs, unknown keys, and empty updates. This endpoint never calls Better Auth's account email update flow.
+- Added focused schema tests for allowed fields, protected-field rejection, empty values, and invalid image URLs.
+- `npm test` — passed, 27/27; `npm run typecheck` — passed; `npm run build` — passed.
+- No database-backed route integration test or live signed-in profile update was run. Existing test coverage validates the strict update contract without touching a database or production data.
+
 ### Phase 11 — Milestone 1: Documentation & Environment Setup
 - Added a server README describing the existing API, architecture, scripts, local setup, external integrations, and validated environment variables.
 - Reviewed and annotated `.env.example` with safe local examples and explicit replacement placeholders; no actual `.env` file was read or changed.

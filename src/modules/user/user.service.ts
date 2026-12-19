@@ -108,3 +108,20 @@ export async function updateUserById(
     { returnDocument: "after" },
   );
 }
+
+export async function updateOwnProfileById(
+  id: string,
+  updates: Pick<Partial<UserDocument>, "name" | "image">,
+): Promise<UserDocument | null> {
+  if (!ObjectId.isValid(id)) return null;
+  return usersCollection().findOneAndUpdate(
+    { _id: new ObjectId(id) },
+    {
+      $set: {
+        ...updates,
+        updatedAt: new Date(),
+      },
+    },
+    { returnDocument: "after" },
+  );
+}
