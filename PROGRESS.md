@@ -56,6 +56,11 @@ Repository state: Phases 1–9 are implemented and verified (server foundation, 
 - `npm test` — passed, 24/24 tests (including 3 new cancellation tests); `npm run typecheck` — passed; `npm run build` — passed.
 - Tests use the repository's existing Node test runner and no database or production credentials. Database-level route integration and a live concurrent request were not run.
 
+### Patient appointment ordering
+- Patient appointment listings now sort by booking creation time descending (`createdAt: -1`, `_id: -1` as a stable tie-breaker) before pagination, so new bookings remain first across refreshes, scope/status filters, and pages. Added a matching `{ patientId: 1, createdAt: -1, _id: -1 }` index for the patient list.
+- Operator appointment ordering still uses the existing scope-based appointment-time sort.
+- `npm test` — passed, 24/24 tests; `npm run typecheck` — passed; `npm run build` — passed. The repository has no database-backed appointment-list test, so persisted ordering was validated from the MongoDB query pipeline rather than a live database fixture.
+
 ## Completed tasks
 
 ### Phase 1

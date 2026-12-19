@@ -98,6 +98,10 @@ export async function ensureIndexes(): Promise<void> {
       name: "appointment_patient_time",
     },
     {
+      key: { patientId: 1, createdAt: -1, _id: -1 },
+      name: "appointment_patient_created",
+    },
+    {
       key: { providerId: 1, startAt: 1 },
       name: "appointment_provider_time",
     },

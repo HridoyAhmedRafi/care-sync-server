@@ -480,13 +480,12 @@ export async function listPatientAppointments(
     filter.status = query.status;
   }
 
-  const sort = getScopeSort(query.scope);
   const skip = (query.page - 1) * query.pageSize;
   const [total, docs] = await Promise.all([
     appointmentsCollection().countDocuments(filter),
     appointmentsCollection()
       .find(filter)
-      .sort(sort)
+      .sort({ createdAt: -1, _id: -1 })
       .skip(skip)
       .limit(query.pageSize)
       .toArray(),
