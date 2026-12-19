@@ -61,6 +61,11 @@ Repository state: Phases 1–9 are implemented and verified (server foundation, 
 - Operator appointment ordering still uses the existing scope-based appointment-time sort.
 - `npm test` — passed, 24/24 tests; `npm run typecheck` — passed; `npm run build` — passed. The repository has no database-backed appointment-list test, so persisted ordering was validated from the MongoDB query pipeline rather than a live database fixture.
 
+### Patient prescription ordering
+- The patient prescription list now sorts by creation time descending (`createdAt: -1`, `_id: -1` tie-breaker) before pagination and uses a matching patient/creation-time index. Its authenticated patient-ID filter is unchanged.
+- Operator prescription ordering remains based on `issuedAt`.
+- `npm test` — passed, 24/24 tests; `npm run typecheck` — passed; `npm run build` — passed. No database-backed prescription-list test is configured.
+
 ## Completed tasks
 
 ### Phase 1

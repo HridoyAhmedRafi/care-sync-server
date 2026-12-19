@@ -221,7 +221,7 @@ export async function listPatientPrescriptions(
     prescriptionsCollection().countDocuments(filter),
     prescriptionsCollection()
       .find(filter)
-      .sort({ issuedAt: -1, _id: 1 })
+      .sort({ createdAt: -1, _id: -1 })
       .skip(skip)
       .limit(query.pageSize)
       .toArray(),

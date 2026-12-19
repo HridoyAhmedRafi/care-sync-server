@@ -175,7 +175,10 @@ export async function ensureIndexes(): Promise<void> {
 
   await prescriptionsCollection().createIndexes([
     { key: { appointmentId: 1 }, name: "uniq_prescription_appointment", unique: true },
-    { key: { patientId: 1, issuedAt: -1 }, name: "prescription_patient_issued" },
+    {
+      key: { patientId: 1, createdAt: -1, _id: -1 },
+      name: "prescription_patient_created",
+    },
     { key: { doctorId: 1, issuedAt: -1 }, name: "prescription_doctor_issued" },
   ]);
 
