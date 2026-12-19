@@ -2,11 +2,11 @@
 
 ## Project overview
 
-Express API server for CareSync, a healthcare appointment booking and telehealth platform. Separate repository from the Next.js client (`../care-sync-client`); never create a monorepo or nest one repo inside the other. Stack: Node.js, Express 5, TypeScript (ESM), MongoDB Atlas via MongoDB Native Driver (no Mongoose), Zod validation, modular architecture, Better Auth (email/password + Google OAuth) with JWT plugin and RBAC (roles: `admin`, `operator`, `user`), Stripe Checkout + webhooks, ImgBB image hosting, backend-only AI integration. Deployed on Render with MongoDB Atlas.
+Express API server for CareSync, a healthcare appointment booking and telehealth platform. Separate repository from the Next.js client (`../care-sync-client`); never create a monorepo or nest one repo inside the other. Stack: Node.js, Express 5, TypeScript (ESM), MongoDB Atlas via MongoDB Native Driver (no Mongoose), Zod validation, modular architecture, Better Auth (email/password + Google OAuth) with JWT plugin and RBAC (roles: `admin`, `operator`, `user`), Stripe Checkout + webhooks, ImgBB image hosting, backend-only AI integration. Prepared for a Render long-running Node Web Service with MongoDB Atlas; no deployment was performed in this milestone.
 
 ## Current development phase
 
-Phase 11 — Milestone 1 (Documentation & Environment Setup) is complete. Await explicit approval before starting Milestone 2; no Milestone 2 work has begun.
+Phase 11 — Milestone 2 (Server Deployment Configuration Preparation) is complete. Await explicit approval before starting Milestone 3; no Milestone 3 work has begun.
 
 Repository state: Phases 1–9 are implemented and verified (server foundation, authentication, departments, provider profiles, admin verification, public catalog discovery, ImgBB image uploads, slots, atomic booking, patient/operator/admin appointment workflows, Stripe Checkout payments with 15-minute deadline, verified webhooks, expiry worker, receipts and admin transaction audit, Phase 8 digital prescriptions and reviews/ratings with moderation, Phase 9 read-only operator/admin analytics). Phase 10 adds the backend-only AI Health Assistant at `POST /api/v1/ai/health-assistant` (patient `user` role only): Google AI Studio Gemini via the official `@google/genai` SDK, deterministic emergency pre-screen, strict Zod request/response validation, in-memory per-user rate limiting, safety-hardened system instructions, sanitized plain-text replies, and database-backed department/doctor recommendations kept separate from AI guidance. No conversations or new medical data are stored. Two pre-Phase 10 corrections remain intact: appointment DTOs expose the configured `paymentCurrency` for informational operator payment display, and the client public navbar exposes the AI Health Assistant route (now a working chat UI in Phase 10).
 
@@ -16,6 +16,18 @@ Repository state: Phases 1–9 are implemented and verified (server foundation, 
 - Verified the documented npm commands against `package.json` and compared environment example names with `src/config/env.ts` and seed-script usage.
 - Documented that `STRIPE_PUBLISHABLE_KEY` is accepted by validation but is not currently used by server source.
 - Milestone 1 is complete. Await approval before Milestone 2.
+
+### Phase 11 — Milestone 2: Server Deployment Configuration Preparation
+- Confirmed Render Web Service is compatible with the existing long-running Express bootstrap; no application logic changes are planned.
+- Removed the incompatible Vercel serverless configuration and prepared a single-instance Render Blueprint with production build/start commands, health check, and required core environment settings.
+- Pinned the Render/verification Node.js runtime and documented startup, health, shutdown, and manual production setup requirements.
+- `npm run typecheck` — passed.
+- `npm run build` — passed; tsup emitted ESM `dist/server.js`.
+- The compiled entrypoint exists, passes `node --check`, and matches both `package.json` `main` and `npm start` (`node dist/server.js`).
+- `npm test` — 21/21 passed with `DOTENV_CONFIG_PATH` set to a nonexistent temporary path so the test process did not load `.env`.
+- `git diff --check` — passed.
+- The server was not launched because startup connects to MongoDB and runs index creation; no database changes or live deployment were performed.
+- Milestone 2 verification is complete. Await explicit approval before Milestone 3.
 
 ## Completed tasks
 
@@ -528,7 +540,7 @@ Repository state: Phases 1–9 are implemented and verified (server foundation, 
 
 ## Pending tasks
 
-- Phase 11 Milestone 1 documentation is complete. Await explicit user approval before starting Milestone 2; do not start it automatically.
+- Phase 11 Milestone 2 deployment preparation is complete and verified. Await explicit user approval before starting Milestone 3; do not start it automatically.
 - Pre-Phase 10 correction limitations: appointment payment display is informational only; `paymentCurrency` is always the configured `PAYMENT_CURRENCY` (`usd`) and the amount uses `consultationFee` (no per-appointment currency or fee breakdown); payment statuses are limited to `unpaid`/`paid`/`failed`/`expired` (no `pending` state); appointment transitions remain payment-independent. The client `/ai-health-assistant` page is now the working Phase 10 patient chat UI (the earlier placeholder has been replaced).
 - Phase 10 limitations: AI uses Google AI Studio Gemini through the official `@google/genai` SDK with default `gemini-3.5-flash-lite` (`GEMINI_MODEL` override); free-tier upstream can intermittently return 503/429 or slow responses (mapped to safe retryable errors). Rate limiting is in-memory per user/process (10 requests / 5 minutes, resets on restart, not shared across instances). No conversation persistence or server-side memory — only bounded client-supplied history (max 6 messages / 4000 chars) is forwarded with `store: false`. Emergency detection is a deterministic keyword/regex pre-screen plus Gemini `isEmergency` flag, not a medical device. Recommendations only include active departments and approved+active doctor providers (departments with clinics but no approved doctor return empty doctor lists). AI replies are sanitized plain text (no markdown rendering) and require live network access to Gemini; no AI actions can mutate bookings, payments, prescriptions or medical data.
 - Phase 9 limitations: analytics ranges are UTC-only (no per-user timezone selection); `custom` ranges are capped at 366 inclusive days; admin snapshot counts (users, providers, verification overview) are all-time and intentionally not date-filtered; appointment metrics use `startAt`, revenue uses paid transaction `paidAt` (deduped per appointment, USD only) and ratings use visible review `createdAt`, so metrics can differ across date bases by design; trend granularity is automatic (`day` ≤31 days, else `month`); no CSV/PDF export, scheduled reports or real-time streaming; provider performance pagination is capped by the standard page-size validation; revenue reflects recorded paid transactions and does not perform currency conversion or refunds/net adjustments.
@@ -538,7 +550,7 @@ Repository state: Phases 1–9 are implemented and verified (server foundation, 
 - Real Google OAuth credentials are configured in local `.env`; however Google Cloud Console currently returns `redirect_uri_mismatch` for the generated callback URL. Register `http://localhost:5000/api/auth/callback/google` (exact) under Authorized redirect URIs for the web client, then complete the interactive consent/callback test.
 - ImgBB uploads are configured in local server `.env` with a non-empty `IMGBB_API_KEY` (value never printed/committed); after restarting the local server to reload `.env`, `GET /api/v1/uploads/status` reports `configured: true` for authenticated users and `401` unauthenticated. Production must set `IMGBB_API_KEY` on Render and restart after env changes. There is no manual image URL fallback: if unconfigured, uploads return `503` with an unavailable message and provider profile creation/submission without an uploaded image is rejected.
 - Configure production private document storage (e.g., S3/Cloudinary signed URLs) if/when license document uploads are added; Phase 5 stores admin/operator-supplied document URLs.
-- Add automated test framework/CI tests and Render/Vercel deployment configs.
+- The configured tests do not cover the full Phase 1–9 regression suite, and no CI pipeline exists. Render configuration is prepared but has not been validated by a live deployment. Vercel is not a supported server deployment target for the current bootstrap model.
 
 ## Known issues
 
@@ -590,7 +602,7 @@ Repository state: Phases 1–9 are implemented and verified (server foundation, 
 
 ## Next recommended task
 
-Phase 11 Milestone 1 (Documentation & Environment Setup) is complete. Await explicit user approval before starting Milestone 2. Do not start Milestone 2 automatically.
+Phase 11 Milestone 2 (Server Deployment Configuration Preparation) is complete and verified. Await explicit user approval before starting Milestone 3.
 
 ## Development notes for another AI coding agent
 

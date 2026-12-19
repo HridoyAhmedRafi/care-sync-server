@@ -120,6 +120,87 @@ in the Google OAuth client.
 The configured automated tests do not constitute a complete regression suite
 for every earlier project phase.
 
+## Render deployment preparation
+
+This server is prepared for a Render **Web Service** running as a long-lived
+Node.js process. It is not a serverless function: startup connects to MongoDB,
+creates indexes, initializes Better Auth, starts the HTTP listener, and runs an
+in-process payment-expiry worker. `render.yaml` describes the service settings
+below; it does not deploy the service by itself. Automatic deploy triggers are
+disabled in the Blueprint.
+
+| Render setting | Value |
+| --- | --- |
+| Service type | Web Service |
+| Runtime | Node |
+| Node.js version | `24.24.0` (pinned by `.node-version`; matches the runtime used for verification) |
+| Instances | One instance; the payment worker and AI rate limiter are process-local |
+| Build command | `npm ci && npm run build` |
+| Start command | `npm start` |
+| Health-check path | `/api/v1/health` |
+
+Use the repository root as the service root. Choose the Render region and an
+always-on plan suitable for production; those cost and account decisions are
+intentionally not encoded in `render.yaml`. The service listens on Render's
+injected `PORT`. Do not run `npm run dev` in production.
+
+### Production environment
+
+Configure these values in the Render service environment before deployment:
+
+- `NODE_ENV=production`.
+- `MONGODB_URI` — the MongoDB Atlas connection URI. Permit the Render service
+  to reach the Atlas cluster; keep credentials in Render's environment settings.
+- `DB_NAME` — the application database name (the Blueprint defaults it to
+  `care-sync-db`).
+- `BETTER_AUTH_URL` — the service's public HTTPS base URL, without a trailing
+  slash (for example, the service's own `https://<service-name>.onrender.com`
+  URL). This value must match the API URL used by the client and is the Better
+  Auth/JWT issuer and audience.
+- `BETTER_AUTH_SECRET` — a stable, strong secret. The Blueprint asks Render to
+  generate it; do not replace it on routine redeploys.
+- `CLIENT_URL` — the exact deployed client origin, such as
+  `https://<client-domain>`. Multiple allowed origins can be comma-separated.
+- `PORT` is supplied by Render; do not hardcode it in service settings.
+
+The production schema explicitly requires `MONGODB_URI` and
+`BETTER_AUTH_SECRET`. `BETTER_AUTH_URL` and `CLIENT_URL` have local-development
+defaults in code, but must be set to their public production URLs for auth,
+cookies, and CORS to work. Optional integrations remain controlled by the
+environment variables listed above: `GOOGLE_CLIENT_ID` and
+`GOOGLE_CLIENT_SECRET` together, `IMGBB_API_KEY`, `STRIPE_SECRET_KEY`,
+`STRIPE_WEBHOOK_SECRET`, `STRIPE_SUCCESS_URL`, `STRIPE_CANCEL_URL`,
+`GEMINI_API_KEY`, and `GEMINI_MODEL`. `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and
+`ADMIN_NAME` are only needed when running the admin seed command. Never place
+these secrets in `render.yaml`.
+
+Configure the Google OAuth authorized redirect URI with the deployed API
+callback URL. Register the Stripe webhook at
+`https://<api-domain>/api/v1/payments/webhook` and set the success/cancel URLs
+to the deployed client routes when enabling payments. These are manual
+third-party setup steps; this repository change performs no deployment or
+service configuration.
+
+### Startup and health checks
+
+The process validates environment variables before bootstrap. In production it
+must connect to MongoDB and finish `ensureIndexes()` before listening, so bad
+credentials, network access, or conflicting existing index data prevent the
+service from becoming healthy. Render's HTTP check accepts the health route's
+`200` response. The endpoint reports the database connection state captured by
+the process, but it does not issue a fresh MongoDB ping on each check; it is not
+a full database-readiness probe.
+
+Render sends SIGTERM during service shutdown. The server stops the expiry
+worker, closes the HTTP listener, and disconnects MongoDB after the listener
+closes. Keep the service at one instance: the payment-expiry worker and AI
+rate-limit state are in-memory and are not coordinated across multiple
+instances.
+
+The prior `vercel.json` was removed because it pointed Vercel at
+`dist/server.js`, which runs bootstrap and `app.listen()` rather than exporting
+a serverless handler. This project remains a long-running Express service.
+
 ## Environment variables
 
 Copy `.env.example` to `.env`. Values shown below are safe local examples or
