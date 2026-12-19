@@ -43,7 +43,14 @@ export function createApp(auth: Auth) {
     asyncHandler(stripeWebhookHandler),
   );
 
-  app.use(express.json({ limit: "1mb" }));
+  const defaultJsonParser = express.json({ limit: "1mb" });
+  app.use((req, res, next) => {
+    if (req.method === "POST" && req.path === `${API_PREFIX}/uploads/image`) {
+      next();
+      return;
+    }
+    defaultJsonParser(req, res, next);
+  });
   app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 
   app.get("/", (_req, res) => {

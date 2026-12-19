@@ -193,9 +193,18 @@ a full database-readiness probe.
 
 Render sends SIGTERM during service shutdown. The server stops the expiry
 worker, closes the HTTP listener, and disconnects MongoDB after the listener
-closes. Keep the service at one instance: the payment-expiry worker and AI
-rate-limit state are in-memory and are not coordinated across multiple
-instances.
+closes. Keep the service at one instance: the payment-expiry worker, Better Auth
+rate limits, and AI rate-limit state are process-local and are not coordinated
+across multiple instances. Better Auth's production defaults enable in-memory
+rate limiting; the AI assistant allows 10 requests per authenticated user per
+5 minutes. The API has no general application-wide rate limiter. Avoid scaling
+to multiple instances until process-local features are coordinated, and
+configure health monitoring, restart behavior, and suitable edge-level abuse
+protection before public launch.
+
+The general JSON request limit is 1 MiB. Authenticated image uploads use a
+route-specific 8 MiB JSON limit to support the client's maximum 5 MiB image
+after base64 encoding; request authentication runs before that larger parser.
 
 The prior `vercel.json` was removed because it pointed Vercel at
 `dist/server.js`, which runs bootstrap and `app.listen()` rather than exporting

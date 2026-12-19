@@ -4,6 +4,7 @@ const DATA_URL_PATTERN = /^data:image\/(png|jpe?g|webp|gif);base64,([A-Za-z0-9+/
 const RAW_BASE64_PATTERN = /^[A-Za-z0-9+/=\s]+$/;
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+export const MAX_IMAGE_UPLOAD_BODY_BYTES = 8 * 1024 * 1024;
 
 export const uploadImageSchema = z
   .object({

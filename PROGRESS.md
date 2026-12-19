@@ -6,7 +6,7 @@ Express API server for CareSync, a healthcare appointment booking and telehealth
 
 ## Current development phase
 
-Phase 11 — Milestone 2 (Server Deployment Configuration Preparation) is complete. Await explicit approval before starting Milestone 3; no Milestone 3 work has begun.
+Phase 11 — Milestone 5 (Security Hardening & Final QA) is complete. The current checkout contains no GitHub Actions workflows; no CI changes were made as part of this milestone.
 
 Repository state: Phases 1–9 are implemented and verified (server foundation, authentication, departments, provider profiles, admin verification, public catalog discovery, ImgBB image uploads, slots, atomic booking, patient/operator/admin appointment workflows, Stripe Checkout payments with 15-minute deadline, verified webhooks, expiry worker, receipts and admin transaction audit, Phase 8 digital prescriptions and reviews/ratings with moderation, Phase 9 read-only operator/admin analytics). Phase 10 adds the backend-only AI Health Assistant at `POST /api/v1/ai/health-assistant` (patient `user` role only): Google AI Studio Gemini via the official `@google/genai` SDK, deterministic emergency pre-screen, strict Zod request/response validation, in-memory per-user rate limiting, safety-hardened system instructions, sanitized plain-text replies, and database-backed department/doctor recommendations kept separate from AI guidance. No conversations or new medical data are stored. Two pre-Phase 10 corrections remain intact: appointment DTOs expose the configured `paymentCurrency` for informational operator payment display, and the client public navbar exposes the AI Health Assistant route (now a working chat UI in Phase 10).
 
@@ -27,7 +27,17 @@ Repository state: Phases 1–9 are implemented and verified (server foundation, 
 - `npm test` — 21/21 passed with `DOTENV_CONFIG_PATH` set to a nonexistent temporary path so the test process did not load `.env`.
 - `git diff --check` — passed.
 - The server was not launched because startup connects to MongoDB and runs index creation; no database changes or live deployment were performed.
-- Milestone 2 verification is complete. Await explicit approval before Milestone 3.
+- Milestone 2 verification is complete.
+
+### Phase 11 — Milestone 5: Security Hardening & Final QA
+- Read-only security review reported no verified vulnerabilities. Reviewed session validation and fresh DB-backed role checks, route-level role gates, patient/provider record ownership, strict request validation, CORS allowlisting, Helmet headers, centralized error responses, AI patient-only access/emergency handling, and Stripe signature/idempotency/amount checks.
+- Fixed the confirmed image upload body-limit mismatch. The default JSON limit remains 1 MiB; only `POST /api/v1/uploads/image` skips that parser and uses an 8 MiB parser after authentication. The upload validator still caps decoded image bytes at 5 MiB.
+- Local smoke check: a 1.1 MiB unauthenticated upload request returned 401, confirming authentication rejects it before the route parser; no authenticated upload or ImgBB operation was attempted.
+- `npm test` — 21/21 passed with `DOTENV_CONFIG_PATH` set to a nonexistent path so tests did not load `.env`; `npm run typecheck` and `npm run build` passed.
+- Local API root and health GET requests returned 200; an unknown API path returned 404. No database writes or production services were used by these checks.
+- The full signed-in patient/operator/admin workflows and live OAuth, Stripe, Gemini, and ImgBB integrations were not re-exercised: no authorized test identities or isolated test dataset were provided. Existing automated tests remain limited to AI and error middleware; earlier-phase integration behavior is not covered by `npm test`.
+- No CI workflow files were present, and none were created. No deployment was performed.
+- Production risks remain: keep one server instance while the payment expiry worker, Better Auth rate limits, and AI limiter are process-local; no general API-wide limiter is configured, so verify suitable edge-level abuse protection; use monitored automatic restarts; manually verify production OAuth/CORS, Stripe webhook, MongoDB access/index state, and provider credentials before launch.
 
 ## Completed tasks
 
@@ -540,7 +550,7 @@ Repository state: Phases 1–9 are implemented and verified (server foundation, 
 
 ## Pending tasks
 
-- Phase 11 Milestone 2 deployment preparation is complete and verified. Await explicit user approval before starting Milestone 3; do not start it automatically.
+- Phase 11 Milestones 2 and 5 are documented as complete. No further milestone was started during this task; signed-in workflows and manual production prerequisites remain unverified.
 - Pre-Phase 10 correction limitations: appointment payment display is informational only; `paymentCurrency` is always the configured `PAYMENT_CURRENCY` (`usd`) and the amount uses `consultationFee` (no per-appointment currency or fee breakdown); payment statuses are limited to `unpaid`/`paid`/`failed`/`expired` (no `pending` state); appointment transitions remain payment-independent. The client `/ai-health-assistant` page is now the working Phase 10 patient chat UI (the earlier placeholder has been replaced).
 - Phase 10 limitations: AI uses Google AI Studio Gemini through the official `@google/genai` SDK with default `gemini-3.5-flash-lite` (`GEMINI_MODEL` override); free-tier upstream can intermittently return 503/429 or slow responses (mapped to safe retryable errors). Rate limiting is in-memory per user/process (10 requests / 5 minutes, resets on restart, not shared across instances). No conversation persistence or server-side memory — only bounded client-supplied history (max 6 messages / 4000 chars) is forwarded with `store: false`. Emergency detection is a deterministic keyword/regex pre-screen plus Gemini `isEmergency` flag, not a medical device. Recommendations only include active departments and approved+active doctor providers (departments with clinics but no approved doctor return empty doctor lists). AI replies are sanitized plain text (no markdown rendering) and require live network access to Gemini; no AI actions can mutate bookings, payments, prescriptions or medical data.
 - Phase 9 limitations: analytics ranges are UTC-only (no per-user timezone selection); `custom` ranges are capped at 366 inclusive days; admin snapshot counts (users, providers, verification overview) are all-time and intentionally not date-filtered; appointment metrics use `startAt`, revenue uses paid transaction `paidAt` (deduped per appointment, USD only) and ratings use visible review `createdAt`, so metrics can differ across date bases by design; trend granularity is automatic (`day` ≤31 days, else `month`); no CSV/PDF export, scheduled reports or real-time streaming; provider performance pagination is capped by the standard page-size validation; revenue reflects recorded paid transactions and does not perform currency conversion or refunds/net adjustments.
@@ -602,7 +612,7 @@ Repository state: Phases 1–9 are implemented and verified (server foundation, 
 
 ## Next recommended task
 
-Phase 11 Milestone 2 (Server Deployment Configuration Preparation) is complete and verified. Await explicit user approval before starting Milestone 3.
+Phase 11 Milestone 5 security review and available QA are complete. The signed-in workflows and manual production prerequisites listed above remain unverified; stop here as requested.
 
 ## Development notes for another AI coding agent
 
