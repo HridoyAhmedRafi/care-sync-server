@@ -8,6 +8,7 @@ import { providersCollection } from "../modules/provider/provider.model.js";
 import { prescriptionsCollection } from "../modules/prescription/prescription.model.js";
 import { reviewsCollection } from "../modules/review/review.model.js";
 import { slotsCollection } from "../modules/slot/slot.model.js";
+import { supportTicketsCollection } from "../modules/support/support.model.js";
 
 /**
  * Creates catalog indexes required for uniqueness, ownership lookups and the
@@ -190,5 +191,15 @@ export async function ensureIndexes(): Promise<void> {
     },
     { key: { patientId: 1, createdAt: -1 }, name: "review_patient_created" },
     { key: { isVisible: 1, createdAt: -1 }, name: "review_visibility_created" },
+  ]);
+
+  await supportTicketsCollection().createIndexes([
+    { key: { code: 1 }, name: "uniq_support_ticket_code", unique: true },
+    { key: { createdAt: -1 }, name: "support_ticket_created" },
+    { key: { email: 1, createdAt: -1 }, name: "support_ticket_email_created" },
+    {
+      key: { status: 1, createdAt: -1 },
+      name: "support_ticket_status_created",
+    },
   ]);
 }

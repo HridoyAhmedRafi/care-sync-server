@@ -16,6 +16,7 @@ import {
   reviewRouter,
 } from "../modules/review/review.route.js";
 import { slotPublicRouter } from "../modules/slot/slot.route.js";
+import { supportRouter } from "../modules/support/support.route.js";
 import { uploadRouter } from "../modules/upload/upload.route.js";
 import { healthRouter } from "./health.route.js";
 
@@ -33,6 +34,7 @@ apiRouter.use("/reviews", reviewRouter);
 apiRouter.use("/payments", paymentRouter);
 apiRouter.use("/departments", departmentRouter);
 apiRouter.use("/uploads", uploadRouter);
+apiRouter.use("/support", supportRouter);
 apiRouter.use(reviewPublicRouter);
 apiRouter.use(providerPublicRouter);
 apiRouter.use(slotPublicRouter);
