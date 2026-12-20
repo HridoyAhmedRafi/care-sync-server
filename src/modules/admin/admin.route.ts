@@ -1,7 +1,13 @@
 import { Router } from "express";
 import { requireAuth, requireRole } from "../../middlewares/auth.middleware.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
-import { approveOperator, getOperators, rejectOperator } from "./admin.controller.js";
+import {
+  approveOperator,
+  getOperators,
+  getUsers,
+  patchUserRole,
+  rejectOperator,
+} from "./admin.controller.js";
 import {
   getAdminDepartments,
   patchDepartment,
@@ -42,6 +48,9 @@ adminRouter.use(requireAuth, requireRole("admin"));
 adminRouter.get("/operators", asyncHandler(getOperators));
 adminRouter.patch("/operators/:id/approve", asyncHandler(approveOperator));
 adminRouter.patch("/operators/:id/reject", asyncHandler(rejectOperator));
+
+adminRouter.get("/users", asyncHandler(getUsers));
+adminRouter.patch("/users/:id/role", asyncHandler(patchUserRole));
 
 adminRouter.get("/departments", asyncHandler(getAdminDepartments));
 adminRouter.post("/departments", asyncHandler(postDepartment));

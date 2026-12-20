@@ -37,6 +37,8 @@ export interface PrescriptionPatientSummaryDTO {
   id: string;
   name: string;
   email: string;
+  phone: string | null;
+  bio: string | null;
 }
 
 export interface PrescriptionAppointmentSummaryDTO {

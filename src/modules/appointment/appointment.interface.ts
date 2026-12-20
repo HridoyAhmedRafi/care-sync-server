@@ -82,6 +82,8 @@ export interface AppointmentPatientSummaryDTO {
   name: string;
   email: string;
   image: string | null;
+  phone: string | null;
+  bio: string | null;
 }
 
 export interface AppointmentStatusEventDTO {

@@ -12,6 +12,8 @@ export interface UserDocument {
   email: string;
   emailVerified: boolean;
   image?: string | null;
+  bio?: string | null;
+  phone?: string | null;
   role?: Role;
   accountType?: AccountType;
   approvalStatus?: ApprovalStatus;
@@ -24,6 +26,8 @@ export interface AuthenticatedUser {
   name: string;
   email: string;
   image: string | null;
+  bio: string | null;
+  phone: string | null;
   role: Role;
   accountType: AccountType;
   approvalStatus: ApprovalStatus;

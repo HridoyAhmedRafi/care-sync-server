@@ -6,11 +6,19 @@ discovery, appointment booking, payments, and the patient AI Health Assistant.
 
 ## Features
 
-- Better Auth email/password authentication and optional Google OAuth, with
-  short-lived JWTs and role-based access for patients, operators, and admins.
+- Better Auth email/password authentication with signup password validation
+  (at least 6 characters, one uppercase letter, one lowercase letter) and
+  optional Google OAuth, with short-lived JWTs and role-based access for
+  patients, operators, and admins.
 - MongoDB-backed provider/clinic and department discovery, availability,
   appointments, prescriptions, reviews, and analytics.
-- Operator onboarding and admin approval/moderation workflows.
+- Self-service profile updates for name, image, and optional bio and phone
+  number; protected fields such as email, role, and approval status cannot be
+  changed through the profile endpoint.
+- Operator onboarding and admin approval/moderation workflows, plus admin user
+  role management with self-role-change and last-admin protections.
+- Operator access to patient contact details (phone and optional bio) scoped to
+  the operator's own appointments and prescriptions.
 - Optional ImgBB profile-image upload integration.
 - Optional Stripe-hosted Checkout, signed webhooks, receipts, and payment expiry
   processing.
@@ -21,6 +29,19 @@ discovery, appointment booking, payments, and the patient AI Health Assistant.
 
 The server uses the **MongoDB Native Driver** through the `mongodb` package.
 Mongoose is not used. Client and server remain separate repositories.
+
+### Live deployment
+
+- API: <https://care-sync-server-iota.vercel.app>
+- Client: <https://care-sync-client-tawny.vercel.app>
+
+### Demo and placeholder content
+
+No default test accounts or credentials are bundled in this repository. Admin
+accounts are created or promoted with `npm run seed:admin` and your own
+`ADMIN_EMAIL`/`ADMIN_PASSWORD` values; patient and operator accounts are created
+through the client signup flow. Do not commit real credentials or use placeholder
+seed values outside local documentation.
 
 ## Technology
 
@@ -119,12 +140,16 @@ in the Google OAuth client.
 | `npm run build` | Bundle the TypeScript server into `dist/` with tsup |
 | `npm run start` | Run the built `dist/server.js`; build first |
 | `npm run typecheck` | Run TypeScript checking |
-| `npm test` | Run the configured Node test suite for AI and error middleware |
+| `npm test` | Run the configured Node test suite (AI safety/validation/rate limits, appointments, signup password policy, admin role validation, profile validation, support tickets, and error middleware) |
 | `npm run seed:admin` | Create or promote the configured admin account |
 | `npm run seed:departments` | Seed default departments |
 
-The configured automated tests do not constitute a complete regression suite
-for every earlier project phase.
+The configured automated tests cover the listed validation, authorization-helper,
+rate-limit, and error-handling areas; they do not constitute a complete
+regression or end-to-end suite for every earlier project phase. The GitHub
+Actions workflow in `.github/workflows/ci.yml` runs TypeScript checking, the test
+suite, and the production build on pushes and pull requests. It uses Node.js 22,
+installs with `npm ci`, contains no secrets, and does not deploy anything.
 
 ## Vercel deployment
 
@@ -223,7 +248,7 @@ explicit replacement placeholders, not credentials.
 | `STRIPE_SUCCESS_URL` | Optional hosted Checkout success-return URL; defaults to the first `CLIENT_URL` plus `/payments/success`. The session ID parameter is appended. | `http://localhost:3000/payments/success` |
 | `STRIPE_CANCEL_URL` | Optional hosted Checkout cancel-return URL; defaults to the first `CLIENT_URL` plus `/payments/cancel`. The session ID parameter is appended. | `http://localhost:3000/payments/cancel` |
 | `ADMIN_EMAIL` | Admin seed account email; required by `npm run seed:admin`. | `admin@example.test` |
-| `ADMIN_PASSWORD` | Admin seed account password; required by `npm run seed:admin` and must be at least 8 characters. | `replace_with_a_unique_seed_password` |
+| `ADMIN_PASSWORD` | Admin seed account password; required by `npm run seed:admin` and must satisfy the signup password policy (at least 6 characters, including one uppercase and one lowercase letter). | `replace_with_a_unique_seed_password` |
 | `ADMIN_NAME` | Optional name used when creating the seeded admin; defaults to `CareSync Admin`. | `CareSync Admin` |
 | `GEMINI_API_KEY` | Optional Google AI Studio API key for the server-only AI Health Assistant. | `replace_with_google_ai_studio_api_key` |
 | `GEMINI_MODEL` | Gemini model identifier; defaults to `gemini-3.5-flash-lite`. | `gemini-3.5-flash-lite` |

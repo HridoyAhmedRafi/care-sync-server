@@ -142,6 +142,7 @@ async function getAppointmentFacets(
         $facet: {
           statusCounts: [
             { $group: { _id: "$status", count: { $sum: 1 } } },
+            { $project: { _id: 1, count: 1 } },
           ],
           trend: [
             {
@@ -151,6 +152,7 @@ async function getAppointmentFacets(
               },
             },
             { $sort: { _id: 1 } },
+            { $project: { _id: 1, count: 1 } },
           ],
           departments: [
             {
@@ -167,6 +169,7 @@ async function getAppointmentFacets(
             },
             { $sort: { appointments: -1, "_id.name": 1 } },
             { $limit: 5 },
+            { $project: { _id: 1, appointments: 1, completed: 1 } },
           ],
         },
       },
@@ -243,6 +246,7 @@ async function getAppointmentStatsByProvider(
           },
         },
       },
+      { $project: { _id: 1, total: 1, completed: 1, cancelled: 1 } },
     ])
     .toArray();
 
@@ -312,6 +316,14 @@ async function getRevenueFacets(
         },
       },
       {
+        $project: {
+          providerId: 1,
+          providerName: 1,
+          amount: 1,
+          paidAt: 1,
+        },
+      },
+      {
         $facet: {
           totals: [
             {
@@ -321,6 +333,7 @@ async function getRevenueFacets(
                 paidPayments: { $sum: 1 },
               },
             },
+            { $project: { _id: 1, totalRevenue: 1, paidPayments: 1 } },
           ],
           trend: [
             {
@@ -331,6 +344,7 @@ async function getRevenueFacets(
               },
             },
             { $sort: { _id: 1 } },
+            { $project: { _id: 1, revenue: 1, payments: 1 } },
           ],
           byProvider: [
             {
@@ -342,6 +356,14 @@ async function getRevenueFacets(
               },
             },
             { $sort: { revenue: -1, _id: 1 } },
+            {
+              $project: {
+                _id: 1,
+                providerName: 1,
+                revenue: 1,
+                paidPayments: 1,
+              },
+            },
           ],
         },
       },
@@ -402,6 +424,7 @@ async function getReviewSummary(
           totalReviews: { $sum: 1 },
         },
       },
+      { $project: { _id: 1, averageRating: 1, totalReviews: 1 } },
     ])
     .toArray();
   const row = rows[0];
@@ -438,6 +461,7 @@ async function getReviewStatsByProvider(
           totalReviews: { $sum: 1 },
         },
       },
+      { $project: { _id: 1, averageRating: 1, totalReviews: 1 } },
     ])
     .toArray();
 
@@ -472,6 +496,7 @@ async function getUserRoleCounts(): Promise<Record<string, number>> {
                 count: { $sum: 1 },
               },
             },
+            { $project: { _id: 1, count: 1 } },
           ],
         },
       },
@@ -513,6 +538,7 @@ async function getProviderCounts(): Promise<ProviderCounts> {
                 active: { $sum: { $cond: ["$isActive", 1, 0] } },
               },
             },
+            { $project: { _id: 1, count: 1, active: 1 } },
           ],
           byType: [
             {
@@ -521,6 +547,7 @@ async function getProviderCounts(): Promise<ProviderCounts> {
                 count: { $sum: 1 },
               },
             },
+            { $project: { _id: 1, count: 1 } },
           ],
         },
       },
@@ -905,6 +932,7 @@ export async function getAdminAnalyticsDoctors(
                 },
               },
             },
+            { $project: { _id: 1, total: 1, completed: 1, cancelled: 1 } },
           ])
           .toArray(),
         transactionsCollection()
@@ -928,6 +956,7 @@ export async function getAdminAnalyticsDoctors(
                 amount: { $max: "$amount" },
               },
             },
+            { $project: { _id: 1, amount: 1 } },
             {
               $group: {
                 _id: "$_id.providerId",
@@ -935,6 +964,7 @@ export async function getAdminAnalyticsDoctors(
                 paidPayments: { $sum: 1 },
               },
             },
+            { $project: { _id: 1, totalRevenue: 1, paidPayments: 1 } },
           ])
           .toArray(),
         reviewsCollection()
@@ -956,6 +986,7 @@ export async function getAdminAnalyticsDoctors(
                 totalReviews: { $sum: 1 },
               },
             },
+            { $project: { _id: 1, averageRating: 1, totalReviews: 1 } },
           ])
           .toArray(),
         getDepartmentNameMap(),

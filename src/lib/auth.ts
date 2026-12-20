@@ -1,9 +1,11 @@
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import { APIError, betterAuth } from "better-auth";
+import { createAuthMiddleware } from "better-auth/api";
 import { jwt } from "better-auth/plugins";
 import type { Db, MongoClient } from "mongodb";
 import { z } from "zod";
 import { allowedOrigins, env, isGoogleAuthConfigured } from "../config/env.js";
+import { getSignupPasswordError } from "../modules/auth/password.validation.js";
 import type { AccountType, ApprovalStatus, Role } from "../modules/user/user.interface.js";
 
 const accountTypeSchema = z.enum(["patient", "doctor"]);
@@ -27,6 +29,20 @@ export function createAuth(db: Db, client: MongoClient) {
     emailAndPassword: {
       enabled: true,
       requireEmailVerification: false,
+      minPasswordLength: 6,
+    },
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        // Only enforce the signup password policy on account creation; existing
+        // users must still be able to sign in with their current passwords.
+        if (ctx.path !== "/sign-up/email") return;
+        const body = ctx.body as { password?: unknown } | undefined;
+        if (typeof body?.password !== "string") return;
+        const message = getSignupPasswordError(body.password);
+        if (message) {
+          throw new APIError("BAD_REQUEST", { message });
+        }
+      }),
     },
     socialProviders: isGoogleAuthConfigured
       ? {

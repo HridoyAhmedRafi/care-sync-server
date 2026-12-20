@@ -86,7 +86,13 @@ async function buildLookupMaps(
 function toPatientSummary(user: UserDocument | undefined): PrescriptionPatientSummaryDTO | null {
   if (!user) return null;
   const id = typeof user._id === "string" ? user._id : user._id.toHexString();
-  return { id, name: user.name, email: user.email };
+  return {
+    id,
+    name: user.name,
+    email: user.email,
+    phone: user.phone ?? null,
+    bio: user.bio ?? null,
+  };
 }
 
 function toAppointmentSummary(

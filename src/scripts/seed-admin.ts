@@ -6,11 +6,12 @@ import {
   getMongoClient,
 } from "../config/database.js";
 import { createAuth } from "../lib/auth.js";
+import { signupPasswordSchema } from "../modules/auth/password.validation.js";
 import { findUserByEmail, updateUserById } from "../modules/user/user.service.js";
 
 const seedEnvSchema = z.object({
   ADMIN_EMAIL: z.string().trim().email("ADMIN_EMAIL must be a valid email address"),
-  ADMIN_PASSWORD: z.string().min(8, "ADMIN_PASSWORD must be at least 8 characters"),
+  ADMIN_PASSWORD: signupPasswordSchema,
   ADMIN_NAME: z.string().trim().min(1).default("CareSync Admin"),
 });
 

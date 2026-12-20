@@ -98,6 +98,8 @@ function toPatientSummary(user: UserDocument): AppointmentPatientSummaryDTO {
     name: user.name,
     email: user.email,
     image: user.image ?? null,
+    phone: user.phone ?? null,
+    bio: user.bio ?? null,
   };
 }
 

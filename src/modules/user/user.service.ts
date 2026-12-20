@@ -48,6 +48,8 @@ export function toAuthenticatedUser(user: UserDocument): AuthenticatedUser {
     name: user.name,
     email: user.email,
     image: user.image ?? null,
+    bio: user.bio ?? null,
+    phone: user.phone ?? null,
     role: normalizeRole(user.role),
     accountType: normalizeAccountType(user.accountType),
     approvalStatus: normalizeApprovalStatus(user.approvalStatus),
@@ -111,7 +113,7 @@ export async function updateUserById(
 
 export async function updateOwnProfileById(
   id: string,
-  updates: Pick<Partial<UserDocument>, "name" | "image">,
+  updates: Pick<Partial<UserDocument>, "name" | "image" | "bio" | "phone">,
 ): Promise<UserDocument | null> {
   if (!ObjectId.isValid(id)) return null;
   return usersCollection().findOneAndUpdate(
