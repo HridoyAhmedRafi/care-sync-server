@@ -14,6 +14,7 @@ export interface UserDocument {
   image?: string | null;
   bio?: string | null;
   phone?: string | null;
+  medicalHistory?: string | null;
   role?: Role;
   accountType?: AccountType;
   approvalStatus?: ApprovalStatus;

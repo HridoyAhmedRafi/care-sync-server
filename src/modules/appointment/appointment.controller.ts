@@ -61,7 +61,11 @@ export async function createAppointment(
     req.body,
     "Invalid booking request.",
   );
-  const appointment = await bookAppointment(getPatientId(req), input.slotId);
+  const appointment = await bookAppointment(
+    getPatientId(req),
+    input.slotId,
+    input.symptoms,
+  );
   sendSuccess(res, {
     statusCode: 201,
     message: "Appointment booked successfully",

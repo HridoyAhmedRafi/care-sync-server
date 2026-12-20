@@ -35,6 +35,12 @@ export const appointmentStatusFilterSchema = z
 export const createAppointmentSchema = z
   .object({
     slotId: objectIdString,
+    symptoms: z
+      .string()
+      .trim()
+      .max(1000, "Symptoms must be at most 1000 characters")
+      .optional()
+      .transform((value) => (value ? value : null)),
   })
   .strict();
 

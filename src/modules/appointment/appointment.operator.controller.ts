@@ -4,6 +4,7 @@ import { ApiError } from "../../utils/ApiError.js";
 import { sendSuccess } from "../../utils/sendResponse.js";
 import { parseWithSchema } from "../../utils/validate.js";
 import {
+  getOperatorAppointmentMedicalContext,
   getOperatorAppointment,
   listOperatorAppointments,
   updateOperatorAppointmentStatus,
@@ -47,6 +48,20 @@ export async function getOperatorAppointmentById(
   sendSuccess(res, {
     message: "Appointment retrieved successfully",
     data: { appointment },
+  });
+}
+
+export async function getOperatorAppointmentMedicalContextById(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  const context = await getOperatorAppointmentMedicalContext(
+    getOwnerId(req),
+    String(req.params.id),
+  );
+  sendSuccess(res, {
+    message: "Patient medical context retrieved successfully",
+    data: { context },
   });
 }
 

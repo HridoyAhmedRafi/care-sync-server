@@ -1,8 +1,10 @@
 import { ApiError } from "../../utils/ApiError.js";
+import type { Filter } from "mongodb";
 import type {
   AccountType,
   ApprovalStatus,
   Role,
+  UserDocument,
 } from "../user/user.interface.js";
 
 export interface UserRoleUpdateFields {
@@ -38,4 +40,28 @@ export function assertNotSelfRoleChange(
   if (actorId && actorId.toLowerCase() === targetId.toLowerCase()) {
     throw new ApiError(400, "You cannot change your own role.");
   }
+}
+
+export function assertNotLastAdminDemotion(
+  currentRole: Role,
+  nextRole: Role,
+  activeAdminCount: number,
+): void {
+  if (
+    currentRole === "admin" &&
+    nextRole !== "admin" &&
+    activeAdminCount <= 1
+  ) {
+    throw new ApiError(400, "At least one administrator account must remain.");
+  }
+}
+
+export function buildActiveAdminFilter(): Filter<UserDocument> {
+  return {
+    role: "admin",
+    $or: [
+      { approvalStatus: "approved" },
+      { approvalStatus: { $exists: false } },
+    ],
+  };
 }

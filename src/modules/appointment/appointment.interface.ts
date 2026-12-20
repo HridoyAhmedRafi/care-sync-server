@@ -28,6 +28,7 @@ export interface AppointmentDocument {
   _id: ObjectId;
   code: string;
   slotId: ObjectId;
+  symptoms: string | null;
   patientId: ObjectId;
   providerId: ObjectId;
   providerOwnerId: ObjectId;
@@ -103,10 +104,44 @@ export interface AppointmentReviewLinkDTO {
   isVisible: boolean;
 }
 
+export interface AppointmentSymptomLogDTO {
+  appointmentId: string;
+  appointmentCode: string;
+  date: string;
+  symptoms: string;
+}
+
+export interface AppointmentPrescriptionHistoryDTO {
+  id: string;
+  appointmentId: string;
+  appointmentCode: string;
+  issuedAt: string;
+  diagnosis: string;
+  consultationNotes: string;
+  advice: string;
+  followUpDate: string | null;
+  medicines: {
+    name: string;
+    dosage: string;
+    frequency: string;
+    duration: string;
+    instructions: string;
+  }[];
+}
+
+export interface AppointmentMedicalContextDTO {
+  patient: AppointmentPatientSummaryDTO | null;
+  currentSymptoms: string | null;
+  medicalHistory: string | null;
+  symptomLogs: AppointmentSymptomLogDTO[];
+  prescriptionHistory: AppointmentPrescriptionHistoryDTO[];
+}
+
 export interface AppointmentDTO {
   id: string;
   code: string;
   status: AppointmentStatus;
+  symptoms: string | null;
   provider: AppointmentProviderSummaryDTO;
   department: AppointmentDepartmentDTO | null;
   clinic: AppointmentClinicDTO | null;

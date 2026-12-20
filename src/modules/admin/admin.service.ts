@@ -1,5 +1,6 @@
 import { ObjectId, type Filter } from "mongodb";
 import { ApiError } from "../../utils/ApiError.js";
+import { getMongoClient } from "../../config/database.js";
 import type {
   ApprovalStatus,
   Role,
@@ -14,6 +15,8 @@ import {
 } from "../user/user.service.js";
 import { syncProviderWithOperatorStatus } from "../provider/provider.service.js";
 import {
+  buildActiveAdminFilter,
+  assertNotLastAdminDemotion,
   assertNotSelfRoleChange,
   buildRoleUpdateFields,
 } from "./admin.role.js";
@@ -72,15 +75,30 @@ export async function setUserRole(
     throw new ApiError(400, "User already has this role.");
   }
 
-  if (currentRole === "admin" && role !== "admin") {
-    const adminCount = await usersCollection().countDocuments({ role: "admin" });
-    if (adminCount <= 1) {
-      throw new ApiError(400, "At least one administrator account must remain.");
-    }
-  }
-
   const updates = buildRoleUpdateFields(role);
-  const updated = await updateUserById(targetId, updates);
+  let updated: UserDocument | null = null;
+
+  if (currentRole === "admin" && role !== "admin") {
+    const session = getMongoClient().startSession();
+    try {
+      await session.withTransaction(async () => {
+        const adminCount = await usersCollection().countDocuments(
+          buildActiveAdminFilter(),
+          { session },
+        );
+        assertNotLastAdminDemotion(currentRole, role, adminCount);
+        updated = await usersCollection().findOneAndUpdate(
+          { _id: new ObjectId(targetId), role: "admin" },
+          { $set: { ...updates, updatedAt: new Date() } },
+          { returnDocument: "after", session },
+        );
+      });
+    } finally {
+      await session.endSession();
+    }
+  } else {
+    updated = await updateUserById(targetId, updates);
+  }
   if (!updated) {
     throw new ApiError(404, "User not found.");
   }

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  buildActiveAdminFilter,
+  assertNotLastAdminDemotion,
   assertNotSelfRoleChange,
   buildRoleUpdateFields,
 } from "./admin.role.js";
@@ -83,4 +85,27 @@ test("administrators cannot change their own role", () => {
       ),
     /cannot change your own role/i,
   );
+});
+
+  test("the last active administrator cannot be demoted", () => {
+    assert.throws(
+      () => assertNotLastAdminDemotion("admin", "user", 1),
+      /at least one administrator/i,
+    );
+    assert.doesNotThrow(() =>
+      assertNotLastAdminDemotion("admin", "operator", 2),
+    );
+    assert.doesNotThrow(() =>
+      assertNotLastAdminDemotion("user", "admin", 1),
+    );
+  });
+
+test("active administrator counting excludes pending and rejected admins", () => {
+  assert.deepEqual(buildActiveAdminFilter(), {
+    role: "admin",
+    $or: [
+      { approvalStatus: "approved" },
+      { approvalStatus: { $exists: false } },
+    ],
+  });
 });

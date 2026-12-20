@@ -26,6 +26,7 @@ import {
 } from "../slot/slot.operator.controller.js";
 import {
   getOperatorAppointmentById,
+  getOperatorAppointmentMedicalContextById,
   getOperatorAppointments,
   patchOperatorAppointmentStatus,
 } from "../appointment/appointment.operator.controller.js";
@@ -80,6 +81,11 @@ operatorRouter.get(
   "/appointments/:id",
   requireApprovedOperator,
   asyncHandler(getOperatorAppointmentById),
+);
+operatorRouter.get(
+  "/appointments/:id/medical-context",
+  requireApprovedOperator,
+  asyncHandler(getOperatorAppointmentMedicalContextById),
 );
 operatorRouter.patch(
   "/appointments/:id/status",

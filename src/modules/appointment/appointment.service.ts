@@ -35,6 +35,7 @@ import type {
   AppointmentReviewLinkDTO,
   AppointmentStatus,
   AppointmentStatusEvent,
+  AppointmentMedicalContextDTO,
 } from "./appointment.interface.js";
 import { prescriptionsCollection } from "../prescription/prescription.model.js";
 import { reviewsCollection } from "../review/review.model.js";
@@ -193,6 +194,7 @@ function toAppointmentDTO(
     id: doc._id.toHexString(),
     code: doc.code,
     status: doc.status,
+    symptoms: doc.symptoms ?? null,
     provider: {
       id: doc.providerId.toHexString(),
       name: doc.providerName,
@@ -400,6 +402,7 @@ async function claimSlotAndInsertAppointment(
 export async function bookAppointment(
   patientId: ObjectId,
   slotId: string,
+  symptoms: string | null = null,
 ): Promise<AppointmentDTO> {
   const slotObjectId = toObjectId(slotId, "Selected slot was not found.");
   const slot = await slotsCollection().findOne({ _id: slotObjectId });
@@ -444,6 +447,7 @@ export async function bookAppointment(
 
   const base: AppointmentBookingBase = {
     slotId: slot._id,
+    symptoms,
     patientId,
     providerId: provider._id,
     providerOwnerId: provider.ownerId,
@@ -652,6 +656,77 @@ export async function getOperatorAppointment(
     new Date(),
     patientMap.get(doc.patientId.toHexString()) ?? null,
   );
+}
+
+export function buildAuthorizedMedicalContextFilter(
+  providerId: ObjectId,
+  appointmentId: ObjectId,
+) {
+  return { _id: appointmentId, providerId };
+}
+
+export async function getOperatorAppointmentMedicalContext(
+  ownerId: ObjectId,
+  appointmentId: string,
+): Promise<AppointmentMedicalContextDTO> {
+  const provider = await getOwnEligibleProvider(ownerId);
+  const objectId = toObjectId(appointmentId, "Appointment not found.");
+  const appointment = await appointmentsCollection().findOne(
+    buildAuthorizedMedicalContextFilter(provider._id, objectId),
+  );
+  if (!appointment) {
+    throw new ApiError(404, "Appointment not found.");
+  }
+
+  const [patient, symptomAppointments, prescriptions] = await Promise.all([
+    usersCollection().findOne({
+      _id: appointment.patientId,
+      role: "user",
+    }),
+    appointmentsCollection()
+      .find({
+        _id: { $ne: appointment._id },
+        patientId: appointment.patientId,
+        providerId: provider._id,
+        symptoms: { $type: "string" },
+      })
+      .sort({ startAt: -1, _id: -1 })
+      .limit(20)
+      .toArray(),
+    prescriptionsCollection()
+      .find({
+        patientId: appointment.patientId,
+        doctorId: provider._id,
+      })
+      .sort({ issuedAt: -1, _id: -1 })
+      .limit(20)
+      .toArray(),
+  ]);
+
+  return {
+    patient: patient ? toPatientSummary(patient) : null,
+    currentSymptoms: appointment.symptoms?.trim() || null,
+    medicalHistory: patient?.medicalHistory?.trim() || null,
+    symptomLogs: symptomAppointments
+      .filter((item) => typeof item.symptoms === "string" && item.symptoms.trim())
+      .map((item) => ({
+        appointmentId: item._id.toHexString(),
+        appointmentCode: item.code,
+        date: item.date,
+        symptoms: item.symptoms?.trim() || "",
+      })),
+    prescriptionHistory: prescriptions.map((prescription) => ({
+      id: prescription._id.toHexString(),
+      appointmentId: prescription.appointmentId.toHexString(),
+      appointmentCode: prescription.appointmentCode,
+      issuedAt: prescription.issuedAt.toISOString(),
+      diagnosis: prescription.diagnosis,
+      consultationNotes: prescription.consultationNotes ?? "",
+      advice: prescription.advice ?? "",
+      followUpDate: prescription.followUpDate ?? null,
+      medicines: prescription.medicines,
+    })),
+  };
 }
 
 export async function updateOperatorAppointmentStatus(
