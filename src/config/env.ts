@@ -12,6 +12,13 @@ const urlWithoutTrailingSlash = z
   .url()
   .transform((value) => value.replace(/\/+$/, ""));
 
+function parseOrigins(value: string): string[] {
+  return value
+    .split(",")
+    .map((origin) => origin.trim().replace(/\/+$/, ""))
+    .filter(Boolean);
+}
+
 const envSchema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -52,6 +59,25 @@ const envSchema = z
       });
     }
 
+    if (env.NODE_ENV === "production") {
+      if (!env.BETTER_AUTH_URL.startsWith("https://")) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["BETTER_AUTH_URL"],
+          message: "BETTER_AUTH_URL must use HTTPS in production",
+        });
+      }
+
+      if (!parseOrigins(env.CLIENT_URL).includes(env.BETTER_AUTH_URL)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["BETTER_AUTH_URL"],
+          message:
+            "BETTER_AUTH_URL must match an allowed CLIENT_URL origin in production",
+        });
+      }
+    }
+
     const hasGoogleId = Boolean(env.GOOGLE_CLIENT_ID);
     const hasGoogleSecret = Boolean(env.GOOGLE_CLIENT_SECRET);
     if (hasGoogleId !== hasGoogleSecret) {
@@ -80,9 +106,7 @@ function loadEnv(): AppEnv {
 
 export const env = loadEnv();
 
-export const allowedOrigins = env.CLIENT_URL.split(",")
-  .map((origin) => origin.trim().replace(/\/+$/, ""))
-  .filter(Boolean);
+export const allowedOrigins = parseOrigins(env.CLIENT_URL);
 
 export const isGoogleAuthConfigured = Boolean(
   env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET,

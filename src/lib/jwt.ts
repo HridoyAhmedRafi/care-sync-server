@@ -1,6 +1,8 @@
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
 import { env } from "../config/env.js";
 
+// Production uses the public frontend origin so JWKS is fetched through the
+// same-origin auth proxy; local development continues to use the local API.
 const jwks = createRemoteJWKSet(new URL("/api/auth/jwks", env.BETTER_AUTH_URL));
 
 export interface VerifiedTokenPayload extends JWTPayload {

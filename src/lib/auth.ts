@@ -17,6 +17,8 @@ function isRole(value: unknown): value is Role {
 export function createAuth(db: Db, client: MongoClient) {
   return betterAuth({
     appName: "CareSync",
+    // In production this is the public frontend origin behind the same-origin
+    // auth proxy; locally it remains the local API origin.
     baseURL: env.BETTER_AUTH_URL,
     basePath: "/api/auth",
     ...(env.BETTER_AUTH_SECRET ? { secret: env.BETTER_AUTH_SECRET } : {}),
@@ -136,7 +138,7 @@ export function createAuth(db: Db, client: MongoClient) {
             defaultCookieAttributes: {
               httpOnly: true,
               secure: true,
-              sameSite: "none",
+              sameSite: "lax",
             },
           }
         : undefined,

@@ -81,8 +81,13 @@ is unavailable; Gemini API calls are made only by this server.
    `DB_NAME` selects the database.
 
 4. `CLIENT_URL` defaults to `http://localhost:3000` and may contain
-   comma-separated client origins. `BETTER_AUTH_URL` should be the API's
-   reachable base URL. A strong `BETTER_AUTH_SECRET` is required in production.
+   comma-separated client origins. In local development `BETTER_AUTH_URL`
+   should be the API's reachable base URL (default `http://localhost:5000`).
+   In production it must be the public frontend auth origin, because Better
+   Auth, JWT issuer/audience, and the JWKS URL all use the same-origin client
+   auth proxy; production validation requires it to use HTTPS and match one of
+   the allowed `CLIENT_URL` origins. A strong `BETTER_AUTH_SECRET` is required
+   in production.
 
 5. Start the API in watch mode:
 
@@ -143,8 +148,11 @@ environment:
 
 - `NODE_ENV=production`.
 - `MONGODB_URI` and `DB_NAME` for the MongoDB database.
-- `BETTER_AUTH_URL` — the server's public HTTPS origin, without a trailing
-  slash. Production value: `https://care-sync-server-iota.vercel.app`.
+- `BETTER_AUTH_URL` — the public auth origin, without a trailing slash, used
+  by Better Auth, JWT issuer/audience, and the JWKS URL. Production value:
+  `https://care-sync-client-tawny.vercel.app` (the frontend auth-proxy origin;
+  it must match one of the allowed `CLIENT_URL` origins). Local development
+  continues to use `http://localhost:5000`.
 - `BETTER_AUTH_SECRET` — a stable, strong secret stored only in the server
   project's environment.
 - `CLIENT_URL` — the exact browser client origin, without a path. Production
@@ -153,7 +161,9 @@ environment:
 
 The **client** Vercel project uses
 `NEXT_PUBLIC_API_URL=https://care-sync-server-iota.vercel.app`. It is public
-configuration and must not contain credentials. CORS and Better Auth trusted
+configuration and must not contain credentials. In production, the client
+proxies `/api/auth/*` to the API so the session cookie is first-party; direct
+`/api/v1/*` calls continue to use Bearer tokens. CORS and Better Auth trusted
 origins both use `CLIENT_URL`; its value is trimmed and trailing slashes are
 removed before exact origin matching. Do not include an API path in either
 origin variable.
@@ -165,8 +175,8 @@ Optional server integrations remain controlled by `GOOGLE_CLIENT_ID`,
 client project or a `NEXT_PUBLIC_*` variable.
 
 Register the Google OAuth callback
-`https://care-sync-server-iota.vercel.app/api/auth/callback/google` in Google
-Cloud. Register the Stripe webhook at
+`https://care-sync-client-tawny.vercel.app/api/auth/callback/google` in Google
+Cloud; the client rewrite forwards it to the API. Register the Stripe webhook at
 `https://care-sync-server-iota.vercel.app/api/v1/payments/webhook`. The webhook
 route continues to receive the raw request body before JSON parsing for Stripe
 signature verification.
@@ -202,7 +212,7 @@ explicit replacement placeholders, not credentials.
 | `CLIENT_URL` | Comma-separated allowed/trusted client origins; defaults to the local client origin. | `http://localhost:3000` |
 | `MONGODB_URI` | MongoDB connection URI. Required to start the API; production validation also requires it. | `mongodb://127.0.0.1:27017/care-sync-db` |
 | `DB_NAME` | MongoDB database name; defaults to `care-sync-db`. | `care-sync-db` |
-| `BETTER_AUTH_URL` | Public base URL of this API; used for Better Auth and JWT issuer/audience. | `http://localhost:5000` |
+| `BETTER_AUTH_URL` | Public auth origin used by Better Auth, JWT issuer/audience, and JWKS. Local: API origin. Production: frontend auth-proxy origin matching a `CLIENT_URL` origin. | `http://localhost:5000` |
 | `BETTER_AUTH_SECRET` | Better Auth secret; optional in development, required in production. Use a generated secret. | `replace_with_a_generated_random_secret` |
 | `GOOGLE_CLIENT_ID` | First half of optional Google OAuth configuration; must be set with `GOOGLE_CLIENT_SECRET`. | `replace_with_google_oauth_client_id` |
 | `GOOGLE_CLIENT_SECRET` | Secret half of optional Google OAuth configuration; keep server-side. | `replace_with_google_oauth_client_secret` |
