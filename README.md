@@ -1,265 +1,398 @@
-# CareSync Server
+# ⚙️ CareSync Server — Healthcare API & Appointment Platform
 
-CareSync Server is the Express API for the separately maintained
-[CareSync Client](../care-sync-client). It powers authentication, provider
-discovery, appointment booking, payments, and the patient AI Health Assistant.
+CareSync Server is the Express 5 REST API for CareSync, a healthcare appointment and provider-discovery platform. It powers Better Auth authentication, role-based access control, verified doctor and clinic discovery, slot and appointment management, Stripe Checkout payments with signed webhooks, prescriptions, reviews, analytics, ImgBB image uploads, support tickets, and the server-only AI Health Assistant.
 
-## Features
+The API is maintained separately from the [CareSync Client](https://github.com/HridoyAhmedRafi/care-sync-client). Data is stored in MongoDB using the **MongoDB Native Driver** (no Mongoose).
 
-- Better Auth email/password authentication with signup password validation
-  (at least 6 characters, one uppercase letter, one lowercase letter) and
-  optional Google OAuth, with short-lived JWTs and role-based access for
-  patients, operators, and admins.
-- MongoDB-backed provider/clinic and department discovery, availability,
-  appointments, prescriptions, reviews, and analytics.
-- Self-service profile updates for name, image, and optional bio and phone
-  number; protected fields such as email, role, and approval status cannot be
-  changed through the profile endpoint.
-- Operator onboarding and admin approval/moderation workflows, plus admin user
-  role management with self-role-change and last-admin protections.
-- Operator access to patient contact details (phone and optional bio) scoped to
-  the operator's own appointments and prescriptions.
-- Optional ImgBB profile-image upload integration.
-- Optional Stripe-hosted Checkout, signed webhooks, receipts, and payment expiry
-  processing.
-- Optional server-side Google AI Studio Gemini health assistant and
-  database-backed provider recommendations.
-- Request validation, CORS allowlisting, security headers, centralized API
-  errors, and health endpoint.
+## 🌐 Live API
 
-The server uses the **MongoDB Native Driver** through the `mongodb` package.
-Mongoose is not used. Client and server remain separate repositories.
+**URL:** [https://care-sync-server-iota.vercel.app](https://care-sync-server-iota.vercel.app)
 
-### Live deployment
+**Health check:** `GET https://care-sync-server-iota.vercel.app/api/v1/health`
 
-- API: <https://care-sync-server-iota.vercel.app>
-- Client: <https://care-sync-client-tawny.vercel.app>
+## 📦 Repositories
 
-### Demo and placeholder content
+| Repository | Link |
+| --- | --- |
+| 🖥️ Client Repository | [https://github.com/HridoyAhmedRafi/care-sync-client](https://github.com/HridoyAhmedRafi/care-sync-client) |
+| ⚙️ Server Repository | [https://github.com/HridoyAhmedRafi/care-sync-server](https://github.com/HridoyAhmedRafi/care-sync-server) |
 
-No default test accounts or credentials are bundled in this repository. Admin
-accounts are created or promoted with `npm run seed:admin` and your own
-`ADMIN_EMAIL`/`ADMIN_PASSWORD` values; patient and operator accounts are created
-through the client signup flow. Do not commit real credentials or use placeholder
-seed values outside local documentation.
+## ✨ Features
 
-## Technology
+### 🔐 Authentication & Accounts
 
-- Node.js, Express 5, TypeScript (ES modules)
-- MongoDB Native Driver and MongoDB Atlas (or local MongoDB)
-- Zod, Better Auth, `jose`, Stripe SDK, and Google GenAI SDK
-- npm with `package-lock.json`
+- Better Auth with MongoDB adapter, email/password authentication, and optional Google OAuth.
+- Signup password policy: at least 6 characters including one uppercase and one lowercase letter.
+- Server-derived roles and approval state: Patient → `user` / approved; Doctor/Clinic → `operator` / pending admin approval.
+- Short-lived JWTs (15 minutes) issued by the Better Auth JWT plugin and verified on API requests with `jose` via remote JWKS.
+- Active-session validation and current-user lookup on every authenticated request.
+- Self-service profile updates limited to name, image, optional bio, optional phone, and patient medical history; protected fields such as email, role, account type, and approval status cannot be changed through profile endpoints.
 
-## Repository layout
+### 🏥 Provider Discovery & Management
 
-```text
-src/
-  config/       Environment validation, MongoDB connection, and indexes
-  lib/          Auth, JWT, Stripe, and ImgBB integrations
-  middlewares/  Authentication, authorization, validation, and error handling
-  modules/      Feature modules (auth, providers, appointments, payments, etc.)
-  routes/       API route composition and health endpoint
-  scripts/      Admin and department seed commands
-  app.ts        Express app and middleware setup
-  server.ts     Local database bootstrap, HTTP listener, worker, and shutdown
-  index.ts      Vercel Function entry point with cached database bootstrap
+- Public doctor and clinic directories with filtering, sorting, pagination, departments, locations, and detail views.
+- Dynamic Featured Specialists endpoint returning up to the requested limit (default 6) of approved, active doctors: rated doctors first (`ratingAverage`, `ratingCount`, `experienceYears`, `createdAt`, `_id`), then unrated doctors by experience and recency.
+- Department listing and admin CRUD.
+- Operator provider-profile onboarding and submission for admin verification.
+- Admin verification workflow: approve, reject, suspend, and reactivate providers.
+- Public doctor availability and slot listings.
+
+### 🗓️ Slots & Appointments
+
+- Operator slot management: create single or bulk slots, update, delete, block, and unblock.
+- Atomic slot booking using `findOneAndUpdate` so a slot cannot be double-booked.
+- Patient appointment list, detail, booking with optional symptoms, and cancellation rules with slot release.
+- Operator appointment queue with patient contact details, medical context, status transitions, and prescription issuance.
+- Admin appointment oversight and detail views.
+- Appointment status lifecycle: `pending`, `confirmed`, `in-progress`, `completed`, `cancelled`, `no-show`.
+
+### 💳 Payments
+
+- Stripe-hosted Checkout sessions for unpaid appointments with a 15-minute payment window.
+- USD charge validation, fee-to-minor-unit conversion, and idempotent Checkout Session creation.
+- Signed Stripe webhook processing with raw request body handling and event deduplication.
+- Transaction records, patient payment history, HTML receipt downloads, and admin transaction audit.
+- Payment expiry reconciliation on API requests/webhooks plus an in-process expiry worker for the local long-running server.
+
+### 💊 Prescriptions, Reviews & Analytics
+
+- Operators issue prescriptions for their appointments; patients view prescriptions and printable prescription details.
+- Patients review completed appointments; ratings update provider rating summaries.
+- Public doctor reviews plus admin review moderation and visibility control.
+- Operator and admin analytics endpoints with date-range filters and revenue reporting.
+
+### 🤖 AI Health Assistant
+
+- Patient-only endpoint with Zod request validation, deterministic emergency pre-screening, server-side Gemini calls, strict response validation, sanitization, and verified department/doctor recommendations.
+- In-memory per-user rate limiting and server-only API key handling.
+
+### 📬 Support & Uploads
+
+- Public support-ticket submission endpoint with validation and best-effort in-memory rate limiting.
+- Authenticated image uploads through ImgBB with MIME/base64 validation and a 5 MiB image limit.
+- Health endpoint reporting status, uptime, timestamp, and database connection state.
+
+## 🧩 Module Overview
+
+| Module | Responsibilities |
+| --- | --- |
+| `auth` | Auth providers list, current profile read/update |
+| `user` | User records, session checks, profile validation helpers |
+| `provider` | Public doctor/clinic discovery, featured specialists, provider profiles, admin verification |
+| `department` | Public departments and admin department CRUD |
+| `slot` | Public availability/slots and operator slot management |
+| `appointment` | Patient booking/cancellation, operator queue/status, admin oversight, slot release |
+| `payment` | Stripe Checkout, transactions, receipts, webhooks, expiry reconciliation, admin audit |
+| `prescription` | Prescription issuance, patient listing/detail, print view |
+| `review` | Completed-visit reviews, public doctor reviews, admin moderation |
+| `analytics` | Operator and admin overview, doctor, and revenue analytics |
+| `admin` | Operator approvals, user role management, admin console routes |
+| `operator` | Operator application/verification status and dashboard access gate |
+| `patient` | Patient private medical history |
+| `ai` | AI Health Assistant controller, service, Gemini integration, safety, validation, rate limit |
+| `support` | Public support ticket endpoint, validation, rate limit |
+| `upload` | Authenticated ImgBB image upload and status |
+| `routes/health.route.ts` | Unauthenticated health endpoint |
+
+## 🔐 Authentication & Role-Based Authorization
+
+- **Better Auth** is mounted at `/api/auth/*` before the JSON body parser and uses the MongoDB adapter (`@better-auth/mongo-adapter`).
+- **Account creation** derives server-managed fields:
+  - `accountType: "patient"` → `role: "user"`, `approvalStatus: "approved"`
+  - `accountType: "doctor"` → `role: "operator"`, `approvalStatus: "pending"`
+  - Generic Better Auth user updates strip `role`, `accountType`, and `approvalStatus` so clients cannot escalate privileges.
+- **JWTs** are issued by the Better Auth JWT plugin with a 15-minute expiry, issuer and audience set to `BETTER_AUTH_URL`, and claims including `sid`, `email`, `name`, `role`, `accountType`, and `approvalStatus`.
+- **API authentication** (`requireAuth`) reads `Authorization: Bearer <jwt>`, verifies it against the remote JWKS at `${BETTER_AUTH_URL}/api/auth/jwks`, checks that the session is still active, and reloads the user record.
+- **Role checks** (`requireRole`) restrict routes by `user`, `operator`, or `admin`. `requireApprovedOperator` additionally requires `approvalStatus === "approved"` for operational operator routes; pending/rejected operators can still manage and submit their provider profile.
+- **Admin safeguards** prevent admins from changing their own role and from demoting the last active admin. Demoting an operator revokes any provider profile they own so it cannot remain publicly visible.
+- **Production cookies** use `httpOnly`, `secure`, and `sameSite: "lax"`. In production, Better Auth runs behind the client's same-origin `/api/auth/*` proxy, so `BETTER_AUTH_URL` is the public frontend origin matching an allowed `CLIENT_URL` origin.
+- **CORS & trusted origins** use the exact allowlist parsed from comma-separated `CLIENT_URL` values (trailing slashes trimmed).
+
+## 🩺 Appointment & Provider Management
+
+- **Onboarding** — every operator account can create/update a provider profile and submit it for verification. Pending and rejected operators see application status only.
+- **Approved operator tools** — provider dashboard, slot creation/bulk creation/editing/deletion/blocking/unblocking, appointment queue, patient contact details and medical context, appointment status transitions, prescriptions, and analytics.
+- **Booking** — patients book an available slot; the server claims the slot atomically and records appointment details, status history, consultation fee, and payment state.
+- **Cancellation** — eligible patient cancellations and system payment-expiry cancellations release the booked slot only when it still belongs to that appointment; past slots become blocked.
+- **Reviews** — reviews can only be submitted for completed appointments. Provider rating aggregates are recalculated from visible reviews, and admins can hide or restore review visibility.
+- **Discovery** — public endpoints expose only approved, active providers. Featured Specialists selection prioritizes rated doctors and falls back to unrated doctors when fewer than the requested limit are rated.
+
+## 💳 Payment Integration & Stripe Webhook Workflow
+
+1. **Checkout creation** — `POST /api/v1/payments/checkout` creates or resumes a Stripe Checkout Session for an unpaid appointment inside its payment window. A partial unique index allows only one active transaction per appointment, and Stripe session creation uses an idempotency key.
+2. **Hosted Checkout** — the patient is redirected to Stripe. Success and cancel URLs default to the first `CLIENT_URL` origin plus `/payments/success` or `/payments/cancel`, with the Checkout Session ID appended; `STRIPE_SUCCESS_URL` and `STRIPE_CANCEL_URL` can override them.
+3. **Webhook verification** — `POST /api/v1/payments/webhook` is mounted before `express.json()` with `express.raw()` so the Stripe signature is verified against the raw request body.
+4. **Event deduplication** — processed Stripe event IDs are recorded in MongoDB. Duplicate deliveries return a success response without reprocessing. If processing fails, the event record is removed so Stripe can retry.
+5. **Handled events** — `checkout.session.completed` (paid sessions), `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, and `payment_intent.payment_failed`.
+6. **Expiry reconciliation** — unpaid appointments past their deadline are cancelled and their slots released. The local long-running server runs an expiry worker every 15 seconds; on Vercel, reconciliation runs on relevant API requests and webhooks because the worker is not started in the serverless function.
+7. **Receipts & history** — patients can list transactions, inspect status, verify checkout sessions, and download receipts; admins can audit transactions with filters.
+
+> [!NOTE]
+> Online payments require `STRIPE_SECRET_KEY`; signed webhook processing additionally requires `STRIPE_WEBHOOK_SECRET`. Without Stripe configuration, payment endpoints return a safe configuration error.
+
+## 🤖 AI Backend Functionality
+
+- **Endpoint** — `POST /api/v1/ai/health-assistant`, authenticated and restricted to the `user` (patient) role.
+- **Request validation** — Zod schemas limit messages to 2,000 characters, history to 6 messages, each history message to 1,000 characters, and total history to 4,000 characters; extra fields are rejected.
+- **Emergency pre-screen** — deterministic pattern matching runs before any Gemini call. Likely emergencies return a fixed emergency reply with `isEmergency: true` and no recommendations.
+- **Gemini integration** — `@google/genai` is called only from the server using `GEMINI_API_KEY` and `GEMINI_MODEL` (default `gemini-3.5-flash-lite`). The model receives active department slugs/names and a strict safety system instruction.
+- **Structured output validation** — model output is parsed against a strict schema (`reply`, `isEmergency`, up to 3 `recommendedDepartmentSlugs`). Invalid or malformed output returns a safe API error.
+- **Verified recommendations** — recommended slugs are resolved only against active departments, and up to 6 approved, active doctors are loaded from the database for those departments. The AI never invents directory entries.
+- **Safety & privacy** — plain-text sanitization strips control characters and HTML-like tags; replies are capped and rendered as text. Conversations are stateless and not stored. Requests time out after 25 seconds.
+- **Rate limiting** — in-memory per-user sliding window of 10 requests per 5 minutes. On Vercel this limit is scoped to each function instance.
+
+## 🗄️ MongoDB Native Driver Architecture
+
+- **No Mongoose** — all data access uses the official `mongodb` package and typed collection helpers exposed by each module's `*.model.ts` file.
+- **Connection lifecycle** — `src/config/database.ts` manages a single `MongoClient` and database instance, selects `DB_NAME`, and uses a 10-second server selection timeout.
+- **Indexes** — `src/config/indexes.ts` runs idempotent `ensureIndexes()` on startup for uniqueness, ownership lookups, discovery filters/sorts, payment constraints, and Stripe event deduplication. Examples include unique provider slug and owner, unique slot per provider/date/start, unique appointment/transaction codes, one active transaction per appointment, unique checkout session IDs, and appointment payment-deadline indexes.
+- **Local runtime** — `src/server.ts` connects to MongoDB, ensures indexes, creates Better Auth, starts the HTTP listener, starts the 15-second payment-expiry worker, and shuts down gracefully on `SIGINT`/`SIGTERM`.
+- **Vercel runtime** — `src/index.ts` exports an Express app without `app.listen()`. The first request in a warm function instance connects to MongoDB, ensures indexes, and creates Better Auth once; the initialized application is reused for subsequent requests.
+- **Data collections** — users and Better Auth collections, departments, providers, slots, appointments, transactions, Stripe events, prescriptions, reviews, and support tickets.
+
+## 🛠️ Tech Stack
+
+| Layer | Technology |
+| --- | --- |
+| Runtime | Node.js 22 (CI) with ES modules |
+| Framework | Express 5.3.0 |
+| Language | TypeScript 7.0.2 |
+| Database | MongoDB Native Driver 7.10.1 (MongoDB Atlas or local MongoDB) |
+| Validation | Zod 4.6.7 |
+| Authentication | Better Auth 1.7.30, `@better-auth/mongo-adapter`, `jose` 6.3.1 |
+| Payments | Stripe SDK 23.4.0 (Checkout + signed webhooks) |
+| AI | Google GenAI SDK (`@google/genai` 3.12.0) |
+| Images | ImgBB API |
+| Security & middleware | Helmet, CORS, custom auth/role/error middleware |
+| Build & dev tooling | tsx 4.23.16, tsup 9.0.0, Node.js built-in test runner |
+| Deployment | Vercel Node.js function (`vercel.json`) |
+
+## 📋 Prerequisites
+
+- Node.js 22 (the version used by the repository CI workflow)
+- npm (the project uses `package-lock.json`)
+- A reachable MongoDB instance (local MongoDB or MongoDB Atlas)
+- Optional: Google OAuth credentials, ImgBB API key, Stripe keys/webhook secret, and a Google AI Studio Gemini API key
+
+## 🚀 Local Setup
+
+### 1. Clone the repositories
+
+```bash
+git clone https://github.com/HridoyAhmedRafi/care-sync-server.git
+git clone https://github.com/HridoyAhmedRafi/care-sync-client.git
 ```
 
-Feature routes are mounted under `/api/v1`; Better Auth endpoints use
-`/api/auth`. The unauthenticated health route is
-`GET /api/v1/health`.
+### 2. Install server dependencies
 
-## Requirements
+```bash
+cd care-sync-server
+npm ci
+```
 
-- Node.js compatible with the installed dependencies
-- npm
-- MongoDB (the API requires a reachable MongoDB instance to start)
+### 3. Create the environment file
 
-Google OAuth, ImgBB, Stripe, and Gemini are optional integrations. Their related
-features require credentials from Google Cloud, ImgBB, Stripe, or Google AI
-Studio respectively. Without those credentials, the corresponding integration
-is unavailable; Gemini API calls are made only by this server.
+```bash
+cp .env.example .env
+```
 
-## Local setup
+On Windows PowerShell:
 
-1. Install dependencies:
+```powershell
+Copy-Item .env.example .env
+```
 
-   ```sh
-   npm ci
-   ```
+Configure at least:
 
-2. Create the local environment file:
+- `MONGODB_URI` and `DB_NAME` for your MongoDB database
+- `CLIENT_URL` including `http://localhost:3000`
+- `BETTER_AUTH_URL` set to the API origin in local development (`http://localhost:5000`)
+- A strong `BETTER_AUTH_SECRET` (required in production)
 
-   ```sh
-   cp .env.example .env
-   ```
+Replace all example placeholders with your own values. Never commit `.env`.
 
-   On Windows PowerShell, use `Copy-Item .env.example .env`.
+### 4. Optional seed data
 
-3. Ensure MongoDB is running and set `MONGODB_URI` to its connection URI.
-   The example points to a local MongoDB instance. For MongoDB Atlas, use the
-   connection URI supplied for your own database and keep credentials private.
-   `DB_NAME` selects the database.
+Seed the default departments:
 
-4. `CLIENT_URL` defaults to `http://localhost:3000` and may contain
-   comma-separated client origins. In local development `BETTER_AUTH_URL`
-   should be the API's reachable base URL (default `http://localhost:5000`).
-   In production it must be the public frontend auth origin, because Better
-   Auth, JWT issuer/audience, and the JWKS URL all use the same-origin client
-   auth proxy; production validation requires it to use HTTPS and match one of
-   the allowed `CLIENT_URL` origins. A strong `BETTER_AUTH_SECRET` is required
-   in production.
+```bash
+npm run seed:departments
+```
 
-5. Start the API in watch mode:
+Create or promote an admin using your own `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and optional `ADMIN_NAME` values:
 
-   ```sh
-   npm run dev
-   ```
+```bash
+npm run seed:admin
+```
 
-   The default API address is <http://localhost:5000>. Start the client
-   separately and ensure its `NEXT_PUBLIC_API_URL` and this server's
-   `CLIENT_URL` agree.
+The seed command promotes an existing account without changing its password, or creates a new admin account when none exists.
 
-For local Google OAuth, configure both Google credential variables and register
-`http://localhost:5000/api/auth/callback/google` as an authorized redirect URI
-in the Google OAuth client.
+### 5. Start the API
 
-### Optional initial data
+```bash
+npm run dev
+```
 
-- `npm run seed:departments` inserts the default department records.
-- `npm run seed:admin` creates an admin if the account does not exist, or
-  promotes the existing account without changing its password. Set
-  `ADMIN_EMAIL` and `ADMIN_PASSWORD`; `ADMIN_NAME` is optional. Do not use
-  placeholder seed credentials outside local documentation.
+The API listens on [http://localhost:5000](http://localhost:5000) by default. Verify it with `GET http://localhost:5000/api/v1/health`.
 
-## Scripts
+### 6. Start the client
 
-| Command | Purpose |
-| --- | --- |
-| `npm run dev` | Run the API with `tsx` watch mode |
-| `npm run build` | Bundle the TypeScript server into `dist/` with tsup |
-| `npm run start` | Run the built `dist/server.js`; build first |
-| `npm run typecheck` | Run TypeScript checking |
-| `npm test` | Run the configured Node test suite (AI safety/validation/rate limits, appointments, signup password policy, admin role validation, profile validation, support tickets, and error middleware) |
-| `npm run seed:admin` | Create or promote the configured admin account |
-| `npm run seed:departments` | Seed default departments |
+Configure the client with `NEXT_PUBLIC_API_URL=http://localhost:5000` and run its development server. See the [client README](https://github.com/HridoyAhmedRafi/care-sync-client#readme).
 
-The configured automated tests cover the listed validation, authorization-helper,
-rate-limit, and error-handling areas; they do not constitute a complete
-regression or end-to-end suite for every earlier project phase. The GitHub
-Actions workflow in `.github/workflows/ci.yml` runs TypeScript checking, the test
-suite, and the production build on pushes and pull requests. It uses Node.js 22,
-installs with `npm ci`, contains no secrets, and does not deploy anything.
+### 7. Optional Google OAuth
 
-## Vercel deployment
+Configure both `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and register the callback URL for your environment:
 
-Vercel is the deployment target for both CareSync repositories. The Vercel
-Function entry point is `src/index.ts`, which exports an Express application
-without calling `app.listen()`. `vercel.json` routes all paths to that function.
-The first request in a warm function instance connects to MongoDB, ensures
-indexes, and creates Better Auth once; the MongoDB Native Driver client and
-initialized application are reused for subsequent requests in that instance.
+- Local: `http://localhost:5000/api/auth/callback/google`
+- Production: `https://care-sync-client-tawny.vercel.app/api/auth/callback/google` (forwarded by the client auth proxy)
 
-The local `src/server.ts` entry point remains available for `npm run dev` and
-`npm start`. `npm run build` uses tsup to emit the local server and function
-entry bundles in `dist/`; Vercel compiles the configured TypeScript function
-source with its Node.js runtime. Use the repository root as the Vercel project
-root and do not set a custom output directory.
+## 🔑 Environment Variables
 
-### Production environment
+All variables are validated at startup with Zod. Copy `.env.example` to `.env` and replace placeholders with your own values.
 
-Configure these values in the **server** Vercel project's Production
-environment:
-
-- `NODE_ENV=production`.
-- `MONGODB_URI` and `DB_NAME` for the MongoDB database.
-- `BETTER_AUTH_URL` — the public auth origin, without a trailing slash, used
-  by Better Auth, JWT issuer/audience, and the JWKS URL. Production value:
-  `https://care-sync-client-tawny.vercel.app` (the frontend auth-proxy origin;
-  it must match one of the allowed `CLIENT_URL` origins). Local development
-  continues to use `http://localhost:5000`.
-- `BETTER_AUTH_SECRET` — a stable, strong secret stored only in the server
-  project's environment.
-- `CLIENT_URL` — the exact browser client origin, without a path. Production
-  value: `https://care-sync-client-tawny.vercel.app`. Multiple allowed client
-  origins may be comma-separated.
-
-The **client** Vercel project uses
-`NEXT_PUBLIC_API_URL=https://care-sync-server-iota.vercel.app`. It is public
-configuration and must not contain credentials. In production, the client
-proxies `/api/auth/*` to the API so the session cookie is first-party; direct
-`/api/v1/*` calls continue to use Bearer tokens. CORS and Better Auth trusted
-origins both use `CLIENT_URL`; its value is trimmed and trailing slashes are
-removed before exact origin matching. Do not include an API path in either
-origin variable.
-
-Optional server integrations remain controlled by `GOOGLE_CLIENT_ID`,
-`GOOGLE_CLIENT_SECRET`, `IMGBB_API_KEY`, `STRIPE_SECRET_KEY`,
-`STRIPE_WEBHOOK_SECRET`, `STRIPE_SUCCESS_URL`, `STRIPE_CANCEL_URL`,
-`GEMINI_API_KEY`, and `GEMINI_MODEL`. Never put these credentials in the
-client project or a `NEXT_PUBLIC_*` variable.
-
-Register the Google OAuth callback
-`https://care-sync-client-tawny.vercel.app/api/auth/callback/google` in Google
-Cloud; the client rewrite forwards it to the API. Register the Stripe webhook at
-`https://care-sync-server-iota.vercel.app/api/v1/payments/webhook`. The webhook
-route continues to receive the raw request body before JSON parsing for Stripe
-signature verification.
-
-### Serverless limitations
-
-The 15-second payment-expiry worker is intentionally started only by the local
-long-running `src/server.ts`; it is not started by the Vercel Function. Payment
-deadline checks and expiry reconciliation still run on relevant API requests
-and Stripe webhooks, but cancellation and slot release can be delayed when no
-request or webhook arrives after a deadline. No external scheduler is
-configured. The AI rate limiter is process-local and therefore is not a
-globally shared limit across Vercel function instances. Better Auth's
-in-memory rate limits have the same instance-scoped limitation.
-
-The function bootstraps the database and indexes on its first request, so a
-database connectivity or index-creation failure returns a safe API error. The
-health endpoint reports the database connection state captured by that
-function instance; it does not issue a fresh database ping for every request.
-The general JSON request limit is 1 MiB. Authenticated image uploads use the
-route-specific 8 MiB limit to accommodate the client's maximum 5 MiB image
-after base64 encoding.
-
-## Environment variables
-
-Copy `.env.example` to `.env`. Values shown below are safe local examples or
-explicit replacement placeholders, not credentials.
-
-| Variable | Purpose and requirement | Safe example |
+| Variable | Required | Purpose |
 | --- | --- | --- |
-| `NODE_ENV` | Runtime mode; defaults to `development`. | `development` |
-| `PORT` | HTTP listening port; defaults to `5000`. | `5000` |
-| `CLIENT_URL` | Comma-separated allowed/trusted client origins; defaults to the local client origin. | `http://localhost:3000` |
-| `MONGODB_URI` | MongoDB connection URI. Required to start the API; production validation also requires it. | `mongodb://127.0.0.1:27017/care-sync-db` |
-| `DB_NAME` | MongoDB database name; defaults to `care-sync-db`. | `care-sync-db` |
-| `BETTER_AUTH_URL` | Public auth origin used by Better Auth, JWT issuer/audience, and JWKS. Local: API origin. Production: frontend auth-proxy origin matching a `CLIENT_URL` origin. | `http://localhost:5000` |
-| `BETTER_AUTH_SECRET` | Better Auth secret; optional in development, required in production. Use a generated secret. | `replace_with_a_generated_random_secret` |
-| `GOOGLE_CLIENT_ID` | First half of optional Google OAuth configuration; must be set with `GOOGLE_CLIENT_SECRET`. | `replace_with_google_oauth_client_id` |
-| `GOOGLE_CLIENT_SECRET` | Secret half of optional Google OAuth configuration; keep server-side. | `replace_with_google_oauth_client_secret` |
-| `IMGBB_API_KEY` | Optional ImgBB key used by server-side profile/avatar uploads. | `replace_with_imgbb_api_key` |
-| `STRIPE_SECRET_KEY` | Optional Stripe server key for hosted Checkout. | `replace_with_stripe_test_secret_key` |
-| `STRIPE_WEBHOOK_SECRET` | Stripe webhook signing secret; configure with Stripe for signed event processing. | `replace_with_stripe_webhook_signing_secret` |
-| `STRIPE_PUBLISHABLE_KEY` | Accepted by environment validation but currently unused by server code; hosted Checkout does not need a client key. | `replace_with_stripe_publishable_key` |
-| `STRIPE_SUCCESS_URL` | Optional hosted Checkout success-return URL; defaults to the first `CLIENT_URL` plus `/payments/success`. The session ID parameter is appended. | `http://localhost:3000/payments/success` |
-| `STRIPE_CANCEL_URL` | Optional hosted Checkout cancel-return URL; defaults to the first `CLIENT_URL` plus `/payments/cancel`. The session ID parameter is appended. | `http://localhost:3000/payments/cancel` |
-| `ADMIN_EMAIL` | Admin seed account email; required by `npm run seed:admin`. | `admin@example.test` |
-| `ADMIN_PASSWORD` | Admin seed account password; required by `npm run seed:admin` and must satisfy the signup password policy (at least 6 characters, including one uppercase and one lowercase letter). | `replace_with_a_unique_seed_password` |
-| `ADMIN_NAME` | Optional name used when creating the seeded admin; defaults to `CareSync Admin`. | `CareSync Admin` |
-| `GEMINI_API_KEY` | Optional Google AI Studio API key for the server-only AI Health Assistant. | `replace_with_google_ai_studio_api_key` |
-| `GEMINI_MODEL` | Gemini model identifier; defaults to `gemini-3.5-flash-lite`. | `gemini-3.5-flash-lite` |
+| `NODE_ENV` | No | Runtime mode: `development`, `test`, or `production`; defaults to `development`. |
+| `PORT` | No | HTTP listening port for the local server; defaults to `5000`. |
+| `CLIENT_URL` | No | Comma-separated list of allowed/trusted client origins used for CORS, Better Auth trusted origins, and default Stripe return URLs; defaults to the local client origin. |
+| `MONGODB_URI` | Yes | MongoDB connection URI. Required to start the API and required by production validation. |
+| `DB_NAME` | No | MongoDB database name; defaults to `care-sync-db`. |
+| `BETTER_AUTH_URL` | No | Public auth origin without a trailing slash, used by Better Auth and as JWT issuer/audience/JWKS base. Locally the API origin; in production the HTTPS frontend auth-proxy origin matching one `CLIENT_URL` origin. Defaults to the local API origin. |
+| `BETTER_AUTH_SECRET` | Production | Better Auth signing secret. Optional in development, required in production; use a generated strong random value. |
+| `GOOGLE_CLIENT_ID` | Optional | Google OAuth client ID; must be configured together with `GOOGLE_CLIENT_SECRET` to enable Google sign-in. |
+| `GOOGLE_CLIENT_SECRET` | Optional | Google OAuth client secret; server-side only. |
+| `IMGBB_API_KEY` | Optional | ImgBB API key used by the authenticated image upload endpoint. |
+| `STRIPE_SECRET_KEY` | Optional | Stripe server secret key enabling hosted Checkout and payment API features. |
+| `STRIPE_WEBHOOK_SECRET` | Optional | Stripe webhook signing secret used to verify webhook signatures; required for signed webhook processing. |
+| `STRIPE_PUBLISHABLE_KEY` | Optional | Accepted by environment validation but currently unused by server code; hosted Checkout does not need a client key. |
+| `STRIPE_SUCCESS_URL` | Optional | Hosted Checkout success-return URL override; defaults to the first `CLIENT_URL` origin plus `/payments/success`. The Checkout Session ID is appended automatically. |
+| `STRIPE_CANCEL_URL` | Optional | Hosted Checkout cancel-return URL override; defaults to the first `CLIENT_URL` origin plus `/payments/cancel`. The Checkout Session ID is appended automatically. |
+| `ADMIN_EMAIL` | Seed only | Admin account email used by `npm run seed:admin`. |
+| `ADMIN_PASSWORD` | Seed only | Admin account password used by `npm run seed:admin`; must satisfy the signup password policy (at least 6 characters with one uppercase and one lowercase letter). |
+| `ADMIN_NAME` | Optional | Display name used when creating a seeded admin; defaults to `CareSync Admin`. |
+| `GEMINI_API_KEY` | Optional | Google AI Studio API key enabling the server-side AI Health Assistant. |
+| `GEMINI_MODEL` | No | Gemini model identifier; defaults to `gemini-3.5-flash-lite`. |
 
-Only `NODE_ENV`, `PORT`, `CLIENT_URL`, `DB_NAME`, and `BETTER_AUTH_URL` have
-schema defaults. `MONGODB_URI` is still required at runtime because startup
-connects to MongoDB. Google OAuth credentials must be configured together.
-Never put server credentials in the client repository, browser bundle, or
-`NEXT_PUBLIC_*` variables.
+> [!IMPORTANT]
+> Production validation requires `MONGODB_URI`, `BETTER_AUTH_SECRET`, an HTTPS `BETTER_AUTH_URL` matching one allowed `CLIENT_URL` origin, and Google OAuth credentials configured together. Never commit `.env` or expose server credentials to the client repository or any `NEXT_PUBLIC_*` variable.
 
-## Related documentation
+## 📜 Available npm Scripts
 
-- [Client setup](../care-sync-client/README.md)
-- [Server progress](./PROGRESS.md)
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Start the API in watch mode with `tsx` |
+| `npm run build` | Bundle the server and Vercel function entry into `dist/` with tsup |
+| `npm run start` | Run the built `dist/server.js` (build first) |
+| `npm run typecheck` | Run TypeScript checking with `tsc --noEmit` |
+| `npm test` | Run the configured Node.js test suite with `node --import tsx --test` |
+| `npm run seed:admin` | Create a new admin account or promote an existing one |
+| `npm run seed:departments` | Insert the default department records |
+
+The automated test suite covers AI safety/validation/rate-limit/Gemini/service behavior, appointment cancellation and medical context, signup password validation, admin validation, featured specialist selection, provider status rules, user/patient/support validation, AI and support rate-limit helpers, and error middleware. It is not a complete end-to-end suite for every workflow.
+
+The GitHub Actions workflow in `.github/workflows/ci.yml` runs typecheck, tests, and the production build on pushes and pull requests using Node.js 22, with no secrets and no deployment step.
+
+## 🌐 API Base Path & Endpoint Groups
+
+| Base path | Purpose |
+| --- | --- |
+| `/` | API metadata response |
+| `/api/auth/*` | Better Auth endpoints (session, signup, sign-in, Google OAuth, JWT token/JWKS) |
+| `/api/v1` | Versioned REST API |
+
+### Important endpoint groups
+
+| Area | Base path / endpoints | Access |
+| --- | --- | --- |
+| Health | `GET /api/v1/health` | Public |
+| Auth profile | `GET /api/v1/auth/providers` (public); `GET` / `PATCH /api/v1/auth/me` | Public / authenticated |
+| Discovery | `GET /api/v1/doctors`, `/doctors/:id`, `/clinics`, `/clinics/:id`, `/featured/specialists`, `/providers/locations`, `/departments` | Public |
+| Availability | `GET /api/v1/doctors/:id/availability`, `/doctors/:id/slots` | Public |
+| Public reviews | `GET /api/v1/doctors/:id/reviews` | Public |
+| Patient appointments | `GET` / `POST /api/v1/appointments`; `GET /appointments/:id`; `PATCH /appointments/:id/cancel` | `user` |
+| Payments | `POST /api/v1/payments/checkout`; `GET /payments`, `/payments/appointments/:appointmentId`, `/payments/checkout-sessions/:sessionId`, `/payments/:id`, `/payments/:id/receipt` | `user` |
+| Stripe webhook | `POST /api/v1/payments/webhook` | Stripe signature verified |
+| Prescriptions | `GET /api/v1/prescriptions/my` (patient); `GET /prescriptions/:id`, `/prescriptions/:id/print` (patient or operator); `POST /appointments/:id/prescriptions` (approved operator) | `user` / `operator` |
+| Reviews | `POST /api/v1/reviews`; `GET /reviews/my`; `PATCH /reviews/:id` | `user` |
+| Medical history | `GET` / `PUT /api/v1/patient/medical-history` | `user` |
+| AI Health Assistant | `POST /api/v1/ai/health-assistant` | `user` |
+| Operator onboarding | `GET /api/v1/operator/application`, `/operator/profile`; `POST /operator/profile`, `/operator/profile/submit`; `PATCH /operator/profile` | `operator` |
+| Operator workspace | `GET /api/v1/operator/dashboard`, `/operator/slots`, `/operator/appointments`, `/operator/appointments/:id`, `/operator/appointments/:id/medical-context`, `/operator/prescriptions`, `/operator/analytics/overview`; `POST /operator/slots`, `/operator/slots/bulk`; `PATCH` / `DELETE /operator/slots/:id`; `PATCH /operator/slots/:id/block`, `/unblock`; `PATCH /operator/appointments/:id/status` | Approved `operator` |
+| Admin management | `/api/v1/admin/operators` (list, approve, reject); `/admin/users` (list, role update); `/admin/departments` (CRUD); `/admin/providers` (list, detail, approve, reject, suspend, reactivate); `/admin/appointments`; `/admin/transactions`; `/admin/reviews` (list, detail, visibility); `/admin/analytics/overview`, `/doctors`, `/revenue` | `admin` |
+| Support | `POST /api/v1/support/tickets` | Public (rate-limited) |
+| Uploads | `GET /api/v1/uploads/status`; `POST /api/v1/uploads/image` | Authenticated (image route uses an 8 MiB JSON limit) |
+
+## 📁 Project Structure
+
+```text
+care-sync-server/
+├── .github/workflows/ci.yml      # Typecheck, tests, and build CI workflow
+├── .env.example                  # Safe environment variable placeholders
+├── vercel.json                   # Routes all paths to the Vercel Node function
+├── tsup.config.ts                # Bundles src/server.ts and src/index.ts to dist/
+├── src/
+│   ├── config/
+│   │   ├── env.ts                # Zod environment validation and feature flags
+│   │   ├── database.ts           # MongoDB client/database lifecycle
+│   │   └── indexes.ts            # Idempotent index creation on startup
+│   ├── lib/
+│   │   ├── auth.ts               # Better Auth configuration and hooks
+│   │   ├── jwt.ts                # Remote JWKS and JWT verification
+│   │   ├── stripe.ts             # Stripe client, fee conversion, checkout URLs
+│   │   └── imgbb.ts              # ImgBB upload client
+│   ├── middlewares/
+│   │   ├── auth.middleware.ts    # requireAuth, requireRole, requireApprovedOperator
+│   │   ├── error.middleware.ts   # Centralized API error and 404 handling
+│   │   └── *.test.ts             # Middleware tests
+│   ├── modules/
+│   │   ├── admin/                # Operator approval, user roles, admin routes
+│   │   ├── ai/                   # AI Health Assistant, safety, Gemini, rate limit, tests
+│   │   ├── analytics/            # Operator/admin analytics
+│   │   ├── appointment/          # Booking, cancellation, status flow, medical context
+│   │   ├── auth/                 # Profile routes and password policy validation
+│   │   ├── department/           # Public and admin department management
+│   │   ├── operator/             # Application status and dashboard gate
+│   │   ├── patient/              # Patient medical history
+│   │   ├── payment/              # Checkout, webhook, worker, receipts, transactions
+│   │   ├── prescription/         # Prescription issuance and retrieval
+│   │   ├── provider/             # Discovery, featured specialists, onboarding, verification
+│   │   ├── review/               # Reviews and moderation
+│   │   ├── slot/                 # Availability and operator slot management
+│   │   ├── support/              # Support tickets, validation, rate limit
+│   │   ├── upload/               # Image upload and validation
+│   │   └── user/                 # User records and profile validation
+│   ├── routes/
+│   │   ├── index.ts              # Mounts all API routers under /api/v1
+│   │   └── health.route.ts       # GET /api/v1/health
+│   ├── scripts/
+│   │   ├── seed-admin.ts         # Create or promote an admin account
+│   │   └── seed-departments.ts   # Seed default departments
+│   ├── types/                    # Shared server-side types (Express augmentations)
+│   ├── utils/                    # ApiError, asyncHandler, response helpers, validation, pagination
+│   ├── app.ts                    # Express app, middleware, CORS, webhook, route mounting
+│   ├── server.ts                 # Local HTTP server, expiry worker, graceful shutdown
+│   └── index.ts                  # Vercel function entry with cached bootstrap
+```
+
+## 🔒 Security & Configuration Notes
+
+- **Environment validation** — `src/config/env.ts` validates all configuration at startup and enforces production requirements. Startup fails with a clear error when configuration is invalid.
+- **HTTP hardening** — Helmet security headers are enabled, `x-powered-by` is disabled, and CORS uses an exact origin allowlist with credentials.
+- **Request body limits** — general JSON and URL-encoded bodies are limited to 1 MiB. Only `POST /api/v1/uploads/image` uses an 8 MiB JSON parser to accommodate base64-encoded images up to 5 MiB.
+- **Raw webhook body** — the Stripe webhook route is registered before `express.json()` so signature verification uses the untouched raw body. Better Auth is also mounted before the JSON parser.
+- **Server-side authorization** — every protected route verifies the JWT signature, active session, user record, role, and (where required) operator approval. Client route guards are not trusted as a security control.
+- **Privilege protection** — Better Auth database hooks strip server-managed fields from generic user updates; signup derives roles and approval state on the server; admin role changes protect against self-demotion and removing the last admin.
+- **Uploads** — uploads accept PNG, JPEG, WebP, or GIF data URLs/base64, validate decoded size, and require authentication. The ImgBB key remains server-side.
+- **Rate limits** — support tickets allow 5 requests per 10 minutes per client key; the AI Health Assistant allows 10 requests per 5 minutes per authenticated user. These limiters are in-memory and therefore instance-scoped on Vercel; Better Auth's in-memory rate limits share that limitation.
+- **Serverless payment expiry** — the 15-second expiry worker runs only in the local long-running server. On Vercel, deadlines are reconciled during relevant API requests and Stripe webhooks, so cancellation and slot release can be delayed when no request or webhook arrives after a deadline. No external scheduler is configured.
+- **Database bootstrap** — the Vercel function connects to MongoDB and ensures indexes on its first request in each warm instance; the health endpoint reports the connection state captured by that instance rather than pinging the database on every request.
+- **Secrets management** — never commit `.env`, real database credentials, OAuth secrets, Stripe keys, ImgBB keys, Gemini keys, or seed passwords. `.env.example` contains only safe placeholders.
+- **No bundled credentials** — no test or demo accounts are included. Provision accounts through signup, or seed an admin locally with `npm run seed:admin` and your own environment values. Demo credentials must be provided separately if required.
+- **Deployment** — `vercel.json` routes all paths to `src/index.ts`; use the repository root as the Vercel project root and do not set a custom output directory.
+
+## 🔗 Related Links
+
+- [CareSync Client Repository](https://github.com/HridoyAhmedRafi/care-sync-client)
+- [CareSync Client README](https://github.com/HridoyAhmedRafi/care-sync-client#readme)
+- [Live API](https://care-sync-server-iota.vercel.app)
+- [Live Client Application](https://care-sync-client-tawny.vercel.app)

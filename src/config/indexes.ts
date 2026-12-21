@@ -65,6 +65,18 @@ export async function ensureIndexes(): Promise<void> {
       name: "provider_discovery_experience",
     },
     {
+      key: {
+        providerType: 1,
+        verificationStatus: 1,
+        isActive: 1,
+        ratingAverage: -1,
+        ratingCount: -1,
+        experienceYears: -1,
+        createdAt: -1,
+      },
+      name: "provider_discovery_featured",
+    },
+    {
       key: { providerType: 1, verificationStatus: 1, isActive: 1, createdAt: -1 },
       name: "provider_discovery_newest",
     },

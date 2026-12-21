@@ -15,6 +15,7 @@ import type { DepartmentDocument } from "../department/department.interface.js";
 import { updateUserById, usersCollection } from "../user/user.service.js";
 import type { UserDocument } from "../user/user.interface.js";
 import { providersCollection } from "./provider.model.js";
+import { queryFeaturedSpecialistDocs } from "./provider.featured.js";
 import {
   assertProviderTransition,
   buildOperatorProviderApprovalFilter,
@@ -617,12 +618,7 @@ export async function listPublicDoctorsByClinic(
 }
 
 export async function listFeaturedSpecialists(limit = 6): Promise<PublicProviderDTO[]> {
-  const safeLimit = Math.min(Math.max(Math.trunc(limit), 1), 12);
-  const docs = await providersCollection()
-    .find({ ...PUBLIC_FILTER, providerType: "doctor" })
-    .sort({ experienceYears: -1, createdAt: -1 })
-    .limit(safeLimit)
-    .toArray();
+  const docs = await queryFeaturedSpecialistDocs(providersCollection(), limit);
   return mapPublicProviders(docs, "doctor");
 }
 
