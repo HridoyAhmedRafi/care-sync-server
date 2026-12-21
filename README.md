@@ -17,6 +17,22 @@ The API is maintained separately from the [CareSync Client](https://github.com/H
 | 🖥️ Client Repository | [https://github.com/HridoyAhmedRafi/care-sync-client](https://github.com/HridoyAhmedRafi/care-sync-client) |
 | ⚙️ Server Repository | [https://github.com/HridoyAhmedRafi/care-sync-server](https://github.com/HridoyAhmedRafi/care-sync-server) |
 
+## 🔐 Demo Credentials
+
+> The Demo Credentials section contains placeholders only. Replace the placeholders below with the actual demo account credentials before use; no credentials are generated or committed by default.
+
+### Admin
+- Email: `[Add Admin Email]`
+- Password: `[Add Admin Password]`
+
+### Operator
+- Email: `[Add Operator Email]`
+- Password: `[Add Operator Password]`
+
+### Patient
+- Email: `[Add Patient Email]`
+- Password: `[Add Patient Password]`
+
 ## ✨ Features
 
 ### 🔐 Authentication & Accounts
@@ -387,7 +403,7 @@ care-sync-server/
 - **Serverless payment expiry** — the 15-second expiry worker runs only in the local long-running server. On Vercel, deadlines are reconciled during relevant API requests and Stripe webhooks, so cancellation and slot release can be delayed when no request or webhook arrives after a deadline. No external scheduler is configured.
 - **Database bootstrap** — the Vercel function connects to MongoDB and ensures indexes on its first request in each warm instance; the health endpoint reports the connection state captured by that instance rather than pinging the database on every request.
 - **Secrets management** — never commit `.env`, real database credentials, OAuth secrets, Stripe keys, ImgBB keys, Gemini keys, or seed passwords. `.env.example` contains only safe placeholders.
-- **No bundled credentials** — no test or demo accounts are included. Provision accounts through signup, or seed an admin locally with `npm run seed:admin` and your own environment values. Demo credentials must be provided separately if required.
+- **No bundled credentials** — no test or demo accounts are included. The [Demo Credentials](#-demo-credentials) section in this README contains placeholders for Admin, Operator, and Patient accounts that must be filled in manually with separately provisioned credentials. Provision accounts through signup, or seed an admin locally with `npm run seed:admin` and your own environment values.
 - **Deployment** — `vercel.json` routes all paths to `src/index.ts`; use the repository root as the Vercel project root and do not set a custom output directory.
 
 ## 🔗 Related Links
