@@ -22,16 +22,16 @@ The API is maintained separately from the [CareSync Client](https://github.com/H
 > The Demo Credentials section contains placeholders only. Replace the placeholders below with the actual demo account credentials before use; no credentials are generated or committed by default.
 
 ### Admin
-- Email: `[Add Admin Email]`
-- Password: `[Add Admin Password]`
+- Email: `[admin@caresync.com]`
+- Password: `[Admin@1234]`
 
 ### Operator
-- Email: `[Add Operator Email]`
-- Password: `[Add Operator Password]`
+- Email: `[doctor@gmail.com]`
+- Password: `[123456Aa]`
 
 ### Patient
-- Email: `[Add Patient Email]`
-- Password: `[Add Patient Password]`
+- Email: `[patient@gmail.com]`
+- Password: `[123456Aa]`
 
 ## ✨ Features
 
