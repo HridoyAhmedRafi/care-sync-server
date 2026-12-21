@@ -15,6 +15,12 @@ import type { DepartmentDocument } from "../department/department.interface.js";
 import { updateUserById, usersCollection } from "../user/user.service.js";
 import type { UserDocument } from "../user/user.interface.js";
 import { providersCollection } from "./provider.model.js";
+import {
+  assertProviderTransition,
+  buildOperatorProviderApprovalFilter,
+  decideOperatorProviderSync,
+  type ProviderReviewAction,
+} from "./provider.status.js";
 import type {
   AdminProviderDTO,
   ClinicSummaryDTO,
@@ -22,6 +28,7 @@ import type {
   ProviderDocument,
   ProviderOwnerDTO,
   ProviderProfileDTO,
+  ProviderStatusEvent,
   ProviderType,
   PublicProviderDTO,
   VerificationStatus,
@@ -34,7 +41,6 @@ import type {
 } from "./provider.validation.js";
 
 type ProviderSort = PublicProviderListQuery["sort"];
-type ProviderReviewAction = "approve" | "reject" | "suspend" | "reactivate";
 
 const PUBLIC_FILTER: Filter<ProviderDocument> = {
   verificationStatus: "approved",
@@ -731,37 +737,6 @@ export async function getAdminProvider(id: string): Promise<AdminProviderDTO> {
   return dto;
 }
 
-function assertTransition(
-  current: VerificationStatus,
-  action: ProviderReviewAction,
-): void {
-  const allowed: Record<ProviderReviewAction, VerificationStatus[]> = {
-    approve: ["pending", "rejected"],
-    reject: ["pending"],
-    suspend: ["approved"],
-    reactivate: ["suspended"],
-  };
-
-  if (!allowed[action].includes(current)) {
-    const messages: Record<ProviderReviewAction, string> = {
-      approve:
-        current === "approved"
-          ? "This provider is already approved."
-          : "Suspended providers must be reactivated instead of approved.",
-      reject:
-        current === "approved"
-          ? "Approved providers must be suspended instead of rejected."
-          : "Only pending applications can be rejected.",
-      suspend:
-        current === "suspended"
-          ? "This provider is already suspended."
-          : "Only approved providers can be suspended.",
-      reactivate: "Only suspended providers can be reactivated.",
-    };
-    throw new ApiError(400, messages[action]);
-  }
-}
-
 export async function reviewProvider(
   providerId: string,
   action: ProviderReviewAction,
@@ -774,12 +749,11 @@ export async function reviewProvider(
     throw new ApiError(404, "Provider profile not found.");
   }
 
-  assertTransition(existing.verificationStatus, action);
+  assertProviderTransition(existing.verificationStatus, action);
 
   const adminObjectId = toObjectId(adminId, "Administrator account not found.");
   const now = new Date();
   const updates: Partial<ProviderDocument> = { updatedAt: now };
-  const history = [...(existing.statusHistory ?? [])];
   let nextStatus: VerificationStatus;
   let note: string | undefined = options.note?.trim() || undefined;
 
@@ -821,21 +795,31 @@ export async function reviewProvider(
     note ??= "Provider listing reactivated";
   }
 
-  history.push({
-    status: nextStatus,
-    changedAt: now,
-    changedBy: adminObjectId,
-    ...(note ? { note } : {}),
-  });
-  updates.statusHistory = history;
-
   const updated = await providersCollection().findOneAndUpdate(
-    { _id: objectId },
-    { $set: updates },
+    { _id: objectId, verificationStatus: existing.verificationStatus },
+    {
+      $set: updates,
+      $push: {
+        statusHistory: {
+          status: nextStatus,
+          changedAt: now,
+          changedBy: adminObjectId,
+          ...(note ? { note } : {}),
+        },
+      },
+    },
     { returnDocument: "after" },
   );
   if (!updated) {
-    throw new ApiError(404, "Provider profile not found.");
+    const current = await providersCollection().findOne({ _id: objectId });
+    if (!current) {
+      throw new ApiError(404, "Provider profile not found.");
+    }
+    assertProviderTransition(current.verificationStatus, action);
+    throw new ApiError(
+      409,
+      "Provider status changed while processing this request. Please refresh and try again.",
+    );
   }
 
   // Keep the operator account approval state in sync with provider verification
@@ -862,38 +846,56 @@ export async function syncProviderWithOperatorStatus(
   status: "approved" | "rejected",
   adminId?: string,
 ): Promise<void> {
-  const existing = await providersCollection().findOne({ ownerId });
-  if (!existing) return;
+  const existing = await providersCollection().findOne(
+    { ownerId },
+    { projection: { verificationStatus: 1 } },
+  );
+  const decision = decideOperatorProviderSync(
+    existing?.verificationStatus ?? null,
+    status,
+  );
+  if (!decision?.shouldWrite) return;
 
   const now = new Date();
-  const history = [...(existing.statusHistory ?? [])];
-  const updates: Partial<ProviderDocument> = {
-    updatedAt: now,
-    verificationStatus: status,
-    isActive: status === "approved",
+  const adminObjectId = toObjectIdOrNull(adminId);
+  const historyEntry: ProviderStatusEvent = {
+    status: decision.verificationStatus,
+    changedAt: now,
+    ...(adminObjectId ? { changedBy: adminObjectId } : {}),
+    ...(decision.note ? { note: decision.note } : {}),
   };
 
   if (status === "approved") {
-    updates.verifiedAt = now;
-    updates.verifiedBy = toObjectIdOrNull(adminId);
-    updates.rejectionReason = null;
-    updates.suspendedAt = null;
-  } else {
-    updates.verifiedAt = null;
-    updates.verifiedBy = null;
-    updates.rejectionReason = "Operator account application was rejected.";
+    await providersCollection().updateOne(
+      buildOperatorProviderApprovalFilter(ownerId),
+      {
+        $set: {
+          updatedAt: now,
+          verificationStatus: decision.verificationStatus,
+          isActive: decision.isActive,
+          verifiedAt: now,
+          verifiedBy: adminObjectId,
+          rejectionReason: null,
+          suspendedAt: null,
+        },
+        $push: { statusHistory: historyEntry },
+      },
+    );
+    return;
   }
 
-  history.push({
-    status,
-    changedAt: now,
-    ...(adminId ? { changedBy: toObjectIdOrNull(adminId) ?? undefined } : {}),
-    note:
-      status === "approved"
-        ? "Synced from operator account approval"
-        : "Synced from operator account rejection",
-  });
-  updates.statusHistory = history;
-
-  await providersCollection().updateOne({ _id: existing._id }, { $set: updates });
+  await providersCollection().updateOne(
+    { ownerId },
+    {
+      $set: {
+        updatedAt: now,
+        verificationStatus: decision.verificationStatus,
+        isActive: decision.isActive,
+        verifiedAt: null,
+        verifiedBy: null,
+        rejectionReason: "Operator account application was rejected.",
+      },
+      $push: { statusHistory: historyEntry },
+    },
+  );
 }

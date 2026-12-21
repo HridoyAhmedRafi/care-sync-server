@@ -65,3 +65,14 @@ export function buildActiveAdminFilter(): Filter<UserDocument> {
     ],
   };
 }
+
+/**
+ * Demoting an operator must revoke any provider profile they own so it cannot
+ * remain publicly visible after the account loses operator access.
+ */
+export function shouldRevokeOwnedProvider(
+  currentRole: Role,
+  nextRole: Role,
+): boolean {
+  return currentRole === "operator" && nextRole !== "operator";
+}

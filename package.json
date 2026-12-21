@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "seed:admin": "tsx src/scripts/seed-admin.ts",
     "seed:departments": "tsx src/scripts/seed-departments.ts",
-    "test": "node --import tsx --test src/modules/ai/ai.safety.test.ts src/modules/ai/ai.validation.test.ts src/modules/ai/ai.rate-limit.test.ts src/modules/ai/ai.gemini.test.ts src/modules/ai/ai.service.test.ts src/modules/appointment/appointment.cancellation.test.ts src/modules/appointment/appointment.medical-context.test.ts src/modules/auth/password.validation.test.ts src/modules/admin/admin.validation.test.ts src/modules/user/user.validation.test.ts src/modules/patient/patient.validation.test.ts src/modules/support/support.validation.test.ts src/modules/support/support.rate-limit.test.ts src/middlewares/error.middleware.test.ts"
+    "test": "node --import tsx --test src/modules/ai/ai.safety.test.ts src/modules/ai/ai.validation.test.ts src/modules/ai/ai.rate-limit.test.ts src/modules/ai/ai.gemini.test.ts src/modules/ai/ai.service.test.ts src/modules/appointment/appointment.cancellation.test.ts src/modules/appointment/appointment.medical-context.test.ts src/modules/auth/password.validation.test.ts src/modules/admin/admin.validation.test.ts src/modules/provider/provider.status.test.ts src/modules/user/user.validation.test.ts src/modules/patient/patient.validation.test.ts src/modules/support/support.validation.test.ts src/modules/support/support.rate-limit.test.ts src/middlewares/auth.middleware.test.ts src/middlewares/error.middleware.test.ts"
   },
   "keywords": [],
   "author": "",

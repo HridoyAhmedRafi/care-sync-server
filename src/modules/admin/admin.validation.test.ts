@@ -5,6 +5,7 @@ import {
   assertNotLastAdminDemotion,
   assertNotSelfRoleChange,
   buildRoleUpdateFields,
+  shouldRevokeOwnedProvider,
 } from "./admin.role.js";
 import {
   adminUserRoleSchema,
@@ -108,4 +109,12 @@ test("active administrator counting excludes pending and rejected admins", () =>
       { approvalStatus: { $exists: false } },
     ],
   });
+});
+
+test("demoting an operator revokes the owned provider profile", () => {
+  assert.equal(shouldRevokeOwnedProvider("operator", "user"), true);
+  assert.equal(shouldRevokeOwnedProvider("operator", "admin"), true);
+  assert.equal(shouldRevokeOwnedProvider("operator", "operator"), false);
+  assert.equal(shouldRevokeOwnedProvider("user", "operator"), false);
+  assert.equal(shouldRevokeOwnedProvider("admin", "user"), false);
 });

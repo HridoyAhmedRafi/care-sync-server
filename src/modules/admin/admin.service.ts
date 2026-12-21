@@ -19,6 +19,7 @@ import {
   assertNotLastAdminDemotion,
   assertNotSelfRoleChange,
   buildRoleUpdateFields,
+  shouldRevokeOwnedProvider,
 } from "./admin.role.js";
 
 export async function listOperators(
@@ -104,7 +105,7 @@ export async function setUserRole(
   }
 
   // A demoted operator must no longer have a publicly visible provider profile.
-  if (currentRole === "operator" && role !== "operator") {
+  if (shouldRevokeOwnedProvider(currentRole, role)) {
     const ownerId =
       typeof user._id === "string" ? new ObjectId(user._id) : user._id;
     await syncProviderWithOperatorStatus(ownerId, "rejected", adminId);
