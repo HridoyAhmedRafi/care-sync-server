@@ -20,12 +20,20 @@ let ensureIndexes: () => Promise<void>;
 let auditConfirmedAppointmentIndexSafety: () => Promise<{
   duplicateConfirmedAppointments: Array<{
     providerId: string | null;
+    providerIdType: string;
     date: string | null;
+    dateType: string;
     startTime: string | null;
+    startTimeType: string;
     count: number;
     appointmentIds: string[];
   }>;
-  missingRequiredFields: number;
+  duplicateGroupsTruncated: boolean;
+  diagnosticGroups: Array<{
+    issue: string;
+    count: number;
+    appointmentIds: string[];
+  }>;
 }>;
 let bookAppointment: (
   patientId: ObjectId,
@@ -281,7 +289,7 @@ before(async () => {
 
   const audit = await auditConfirmedAppointmentIndexSafety();
   assert.equal(audit.duplicateConfirmedAppointments.length, 0);
-  assert.equal(audit.missingRequiredFields, 0);
+  assert.equal(audit.diagnosticGroups.length, 0);
   await ensureIndexes();
 
   const { createApp } = await import("../../app.js");
@@ -386,7 +394,7 @@ test("duplicate-key classification only matches the confirmed appointment slot i
   );
 });
 
-test("index preflight detects duplicates and missing fields without repairing records", async () => {
+test("index preflight detects duplicates and reports missing fields without repairing records", async () => {
   await appointmentsCollection.dropIndex(CONFIRMED_APPOINTMENT_SLOT_INDEX_NAME);
   try {
     const provider = await seedProvider();
@@ -414,7 +422,10 @@ test("index preflight detects duplicates and missing fields without repairing re
     assert.equal(audit.duplicateConfirmedAppointments[0]?.providerId, provider._id.toHexString());
     assert.equal(audit.duplicateConfirmedAppointments[0]?.date, futureDateString);
     assert.equal(audit.duplicateConfirmedAppointments[0]?.startTime, "10:00");
-    assert.equal(audit.missingRequiredFields, 1);
+    const missingDateDiagnostic = audit.diagnosticGroups.find(
+      (group) => group.issue === "date:missingOrNull",
+    );
+    assert.equal(missingDateDiagnostic?.count, 1);
 
     // Preflight is read-only: the conflicting records are still present.
     assert.equal(await appointmentsCollection.countDocuments({}), 3);

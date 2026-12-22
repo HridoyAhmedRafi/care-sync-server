@@ -2,7 +2,10 @@ import express from "express";
 import type { Express } from "express";
 import { createApp } from "./app.js";
 import { connectDatabase, getMongoClient } from "./config/database.js";
-import { ensureIndexes } from "./config/indexes.js";
+import {
+  ConfirmedAppointmentIndexSafetyError,
+  ensureIndexes,
+} from "./config/indexes.js";
 import { createAuth } from "./lib/auth.js";
 import { errorHandler } from "./middlewares/error.middleware.js";
 
@@ -18,7 +21,13 @@ async function initializeApplication(): Promise<Express> {
 function getApplication(): Promise<Express> {
   if (!applicationPromise) {
     applicationPromise = initializeApplication().catch((error: unknown) => {
-      applicationPromise = undefined;
+      // Deterministic index-safety failures (duplicate data or an incorrect
+      // existing index) require manual remediation. Keep the rejected promise
+      // so subsequent requests do not re-run the expensive preflight audit on
+      // every call; genuine transient initialization errors still retry.
+      if (!(error instanceof ConfirmedAppointmentIndexSafetyError)) {
+        applicationPromise = undefined;
+      }
       throw error;
     });
   }

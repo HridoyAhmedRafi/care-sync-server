@@ -346,7 +346,7 @@ async function assertNoConfirmedAppointmentConflict(
   }
 }
 
-async function rollbackClaimedSlot(
+export async function rollbackClaimedSlot(
   slotId: ObjectId,
   appointmentId: ObjectId,
 ): Promise<void> {
