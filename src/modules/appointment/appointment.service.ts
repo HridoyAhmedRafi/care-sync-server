@@ -26,6 +26,11 @@ import {
   buildPatientCancellationFilter,
   canPatientCancelAppointment,
 } from "./appointment.cancellation.js";
+import {
+  buildConfirmedAppointmentConflictFilter,
+  CONFIRMED_APPOINTMENT_CONFLICT_MESSAGE,
+  isConfirmedAppointmentSlotDuplicateKeyError,
+} from "./appointment.conflict.js";
 import { releaseSlotForAppointment } from "./appointment.slot.js";
 import type {
   AppointmentDTO,
@@ -306,7 +311,7 @@ async function resolveUserIdsByPattern(pattern: RegExp): Promise<ObjectId[]> {
   return ids;
 }
 
-type AppointmentBookingBase = Omit<
+export type AppointmentBookingBase = Omit<
   AppointmentDocument,
   | "_id"
   | "code"
@@ -321,7 +326,43 @@ type AppointmentBookingBase = Omit<
   | "cancellationReason"
 >;
 
-async function claimSlotAndInsertAppointment(
+async function assertNoConfirmedAppointmentConflict(
+  providerId: ObjectId,
+  date: string,
+  startTime: string,
+  excludeAppointmentId?: ObjectId,
+): Promise<void> {
+  const existing = await appointmentsCollection().findOne(
+    buildConfirmedAppointmentConflictFilter(
+      providerId,
+      date,
+      startTime,
+      excludeAppointmentId,
+    ),
+    { projection: { _id: 1 } },
+  );
+  if (existing) {
+    throw new ApiError(409, CONFIRMED_APPOINTMENT_CONFLICT_MESSAGE);
+  }
+}
+
+async function rollbackClaimedSlot(
+  slotId: ObjectId,
+  appointmentId: ObjectId,
+): Promise<void> {
+  await slotsCollection().updateOne(
+    { _id: slotId, appointmentId, status: "booked" },
+    {
+      $set: {
+        status: "available",
+        appointmentId: null,
+        updatedAt: new Date(),
+      },
+    },
+  );
+}
+
+export async function claimSlotAndInsertAppointment(
   slot: SlotDocument,
   base: AppointmentBookingBase,
   patientId: ObjectId,
@@ -350,6 +391,19 @@ async function claimSlotAndInsertAppointment(
       throw new ApiError(409, "This slot is no longer available.");
     }
 
+    // Authoritative confirmed-appointment collision check after claiming the
+    // slot and before persisting the appointment.
+    try {
+      await assertNoConfirmedAppointmentConflict(
+        base.providerId,
+        base.date,
+        base.startTime,
+      );
+    } catch (error) {
+      await rollbackClaimedSlot(slot._id, appointmentId);
+      throw error;
+    }
+
     const doc: AppointmentDocument = {
       ...base,
       _id: appointmentId,
@@ -376,16 +430,10 @@ async function claimSlotAndInsertAppointment(
       await appointmentsCollection().insertOne(doc);
       return doc;
     } catch (error) {
-      await slotsCollection().updateOne(
-        { _id: slot._id, appointmentId, status: "booked" },
-        {
-          $set: {
-            status: "available",
-            appointmentId: null,
-            updatedAt: new Date(),
-          },
-        },
-      );
+      await rollbackClaimedSlot(slot._id, appointmentId);
+      if (isConfirmedAppointmentSlotDuplicateKeyError(error)) {
+        throw new ApiError(409, CONFIRMED_APPOINTMENT_CONFLICT_MESSAGE);
+      }
       if (isDuplicateKeyError(error)) {
         // Retry with a fresh appointment code; the slot claim was rolled back.
         continue;
@@ -434,6 +482,14 @@ export async function bookAppointment(
   if (slot.startAt.getTime() <= now.getTime()) {
     throw new ApiError(409, "This slot is no longer available.");
   }
+
+  // Fast confirmed-appointment conflict check before attempting to claim the
+  // slot. Slot-derived provider/date/time are used; client input is never trusted.
+  await assertNoConfirmedAppointmentConflict(
+    slot.providerId,
+    slot.date,
+    slot.startTime,
+  );
 
   const primaryDepartmentId = provider.departmentIds[0];
   const [department, clinic] = await Promise.all([
@@ -760,6 +816,15 @@ export async function updateOperatorAppointmentStatus(
     );
   }
 
+  if (target === "confirmed") {
+    await assertNoConfirmedAppointmentConflict(
+      existing.providerId,
+      existing.date,
+      existing.startTime,
+      existing._id,
+    );
+  }
+
   const now = new Date();
   const trimmedNote = input.note?.trim();
   const note = trimmedNote || OPERATOR_DEFAULT_NOTES[target];
@@ -785,15 +850,23 @@ export async function updateOperatorAppointmentStatus(
     $push: { statusHistory: historyEvent },
   };
 
-  const updated = await appointmentsCollection().findOneAndUpdate(
-    {
-      _id: objectId,
-      providerId: provider._id,
-      status: { $in: allowedFrom },
-    },
-    update,
-    { returnDocument: "after" },
-  );
+  let updated: AppointmentDocument | null;
+  try {
+    updated = await appointmentsCollection().findOneAndUpdate(
+      {
+        _id: objectId,
+        providerId: provider._id,
+        status: { $in: allowedFrom },
+      },
+      update,
+      { returnDocument: "after" },
+    );
+  } catch (error) {
+    if (isConfirmedAppointmentSlotDuplicateKeyError(error)) {
+      throw new ApiError(409, CONFIRMED_APPOINTMENT_CONFLICT_MESSAGE);
+    }
+    throw error;
+  }
   if (!updated) {
     throw new ApiError(409, "Appointment status changed. Refresh and try again.");
   }

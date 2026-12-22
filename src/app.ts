@@ -5,6 +5,7 @@ import helmet from "helmet";
 import { allowedOrigins, env } from "./config/env.js";
 import type { Auth } from "./lib/auth.js";
 import { errorHandler, notFoundHandler } from "./middlewares/error.middleware.js";
+import { analyticsRouter } from "./modules/analytics/analytics.route.js";
 import { stripeWebhookHandler } from "./modules/payment/payment.webhook.controller.js";
 import { apiRouter } from "./routes/index.js";
 import { ApiError } from "./utils/ApiError.js";
@@ -66,6 +67,9 @@ export function createApp(auth: Auth) {
   });
 
   app.use(API_PREFIX, apiRouter);
+
+  // Assignment-mandated exact operator analytics endpoint (outside /api/v1).
+  app.use("/api/analytics", analyticsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

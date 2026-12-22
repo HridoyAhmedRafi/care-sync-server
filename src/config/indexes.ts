@@ -1,4 +1,7 @@
+import type { Filter, ObjectId } from "mongodb";
 import { appointmentsCollection } from "../modules/appointment/appointment.model.js";
+import type { AppointmentDocument } from "../modules/appointment/appointment.interface.js";
+import { CONFIRMED_APPOINTMENT_SLOT_INDEX_NAME } from "../modules/appointment/appointment.conflict.js";
 import { departmentsCollection } from "../modules/department/department.model.js";
 import {
   stripeEventsCollection,
@@ -9,6 +12,77 @@ import { prescriptionsCollection } from "../modules/prescription/prescription.mo
 import { reviewsCollection } from "../modules/review/review.model.js";
 import { slotsCollection } from "../modules/slot/slot.model.js";
 import { supportTicketsCollection } from "../modules/support/support.model.js";
+
+export interface DuplicateConfirmedAppointmentGroup {
+  providerId: string | null;
+  date: string | null;
+  startTime: string | null;
+  count: number;
+  appointmentIds: string[];
+}
+
+export interface ConfirmedAppointmentIndexAudit {
+  duplicateConfirmedAppointments: DuplicateConfirmedAppointmentGroup[];
+  missingRequiredFields: number;
+}
+
+/**
+ * Read-only preflight for the confirmed-appointment partial unique index.
+ * It reports conflicts without deleting, modifying or repairing any records.
+ */
+export async function auditConfirmedAppointmentIndexSafety(): Promise<ConfirmedAppointmentIndexAudit> {
+  const [duplicates, missingRequiredFields] = await Promise.all([
+    appointmentsCollection()
+      .aggregate<{
+        _id: {
+          providerId?: ObjectId | null;
+          date?: string | null;
+          startTime?: string | null;
+        };
+        count: number;
+        appointmentIds: ObjectId[];
+      }>([
+        { $match: { status: "confirmed" } },
+        {
+          $group: {
+            _id: {
+              providerId: "$providerId",
+              date: "$date",
+              startTime: "$startTime",
+            },
+            count: { $sum: 1 },
+            appointmentIds: { $push: "$_id" },
+          },
+        },
+        { $match: { count: { $gt: 1 } } },
+      ])
+      .toArray(),
+    appointmentsCollection().countDocuments({
+      status: "confirmed",
+      $or: [
+        { providerId: { $exists: false } },
+        { providerId: { $type: "null" } },
+        { date: { $exists: false } },
+        { date: { $type: "null" } },
+        { date: "" },
+        { startTime: { $exists: false } },
+        { startTime: { $type: "null" } },
+        { startTime: "" },
+      ],
+    } as Filter<AppointmentDocument>),
+  ]);
+
+  return {
+    duplicateConfirmedAppointments: duplicates.map((row) => ({
+      providerId: row._id.providerId ? row._id.providerId.toHexString() : null,
+      date: row._id.date ?? null,
+      startTime: row._id.startTime ?? null,
+      count: row.count,
+      appointmentIds: row.appointmentIds.map((id) => id.toHexString()),
+    })),
+    missingRequiredFields,
+  };
+}
 
 /**
  * Creates catalog indexes required for uniqueness, ownership lookups and the
@@ -104,8 +178,24 @@ export async function ensureIndexes(): Promise<void> {
     { key: { ownerId: 1, startAt: 1 }, name: "slot_owner_time" },
   ]);
 
+  const confirmedIndexAudit = await auditConfirmedAppointmentIndexSafety();
+  if (
+    confirmedIndexAudit.duplicateConfirmedAppointments.length > 0 ||
+    confirmedIndexAudit.missingRequiredFields > 0
+  ) {
+    throw new Error(
+      `Cannot create ${CONFIRMED_APPOINTMENT_SLOT_INDEX_NAME}: found ${confirmedIndexAudit.duplicateConfirmedAppointments.length} duplicate confirmed appointment group(s) and ${confirmedIndexAudit.missingRequiredFields} confirmed appointment(s) missing providerId/date/startTime. Resolve the data manually before starting the server.`,
+    );
+  }
+
   await appointmentsCollection().createIndexes([
     { key: { code: 1 }, name: "uniq_appointment_code", unique: true },
+    {
+      key: { providerId: 1, date: 1, startTime: 1 },
+      name: CONFIRMED_APPOINTMENT_SLOT_INDEX_NAME,
+      unique: true,
+      partialFilterExpression: { status: "confirmed" },
+    },
     {
       key: { patientId: 1, startAt: -1 },
       name: "appointment_patient_time",

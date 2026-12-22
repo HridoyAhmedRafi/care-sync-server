@@ -23,13 +23,17 @@ import type {
   AnalyticsDateBasis,
   AppointmentTrendPoint,
   DepartmentPerformanceItem,
+  DoctorRatingAnalyticsItem,
+  MonthlyAppointmentVolumePoint,
   OperatorAnalyticsOverviewDTO,
+  OperatorAnalyticsReportDTO,
   OperatorAnalyticsSummary,
   ProviderPerformanceItem,
   ProviderVerificationOverview,
   RevenueByProviderItem,
   RevenueTrendPoint,
   StatusCountItem,
+  TrendGranularity,
 } from "./analytics.interface.js";
 import {
   buildTrendBuckets,
@@ -134,6 +138,7 @@ interface AppointmentFacets {
 async function getAppointmentFacets(
   matchFilter: Filter<AppointmentDocument>,
   range: ResolvedAnalyticsRange,
+  granularity: TrendGranularity = range.granularity,
 ): Promise<AppointmentFacets> {
   const rows = await appointmentsCollection()
     .aggregate<AppointmentFacetResult>([
@@ -147,7 +152,7 @@ async function getAppointmentFacets(
           trend: [
             {
               $group: {
-                _id: trendBucketExpression("startAt", range.granularity),
+                _id: trendBucketExpression("startAt", granularity),
                 count: { $sum: 1 },
               },
             },
@@ -189,7 +194,7 @@ async function getAppointmentFacets(
   );
 
   const trendMap = new Map(facet.trend.map((row) => [row._id, row.count]));
-  const buckets = buildTrendBuckets(range.from, range.to, range.granularity);
+  const buckets = buildTrendBuckets(range.from, range.to, granularity);
   const trend: AppointmentTrendPoint[] = buckets.map((bucket) => ({
     bucket,
     count: trendMap.get(bucket) ?? 0,
@@ -442,18 +447,24 @@ interface ReviewProviderRow {
 
 async function getReviewStatsByProvider(
   range: ResolvedAnalyticsRange,
+  doctorIds?: ObjectId[],
 ): Promise<Map<string, ReviewSummary>> {
+  if (doctorIds && doctorIds.length === 0) return new Map();
+
+  const matchFilter: Filter<ReviewDocument> = {
+    isVisible: true,
+    createdAt: {
+      $gte: range.fromDate,
+      $lt: range.toDateExclusive,
+    },
+  };
+  if (doctorIds) {
+    matchFilter.doctorId = { $in: doctorIds };
+  }
+
   const rows = await reviewsCollection()
     .aggregate<ReviewProviderRow>([
-      {
-        $match: {
-          isVisible: true,
-          createdAt: {
-            $gte: range.fromDate,
-            $lt: range.toDateExclusive,
-          },
-        },
-      },
+      { $match: matchFilter },
       {
         $group: {
           _id: "$doctorId",
@@ -661,6 +672,101 @@ export async function getOperatorAnalyticsOverview(
     appointmentTrend: appointmentFacets.trend,
     revenueTrend: revenueFacets.trend,
     topDepartments: appointmentFacets.topDepartments,
+  };
+}
+
+interface RatingDoctorTarget {
+  _id: ObjectId;
+  name: string;
+}
+
+async function getOperatorRatingDoctors(
+  provider: ProviderDocument,
+): Promise<RatingDoctorTarget[]> {
+  if (provider.providerType === "doctor") {
+    return [{ _id: provider._id, name: provider.name }];
+  }
+
+  const doctors = await providersCollection()
+    .find(
+      {
+        providerType: "doctor",
+        clinicId: provider._id,
+        verificationStatus: "approved",
+        isActive: true,
+      },
+      { projection: { _id: 1, name: 1 } },
+    )
+    .sort({ name: 1, _id: 1 })
+    .toArray();
+
+  return doctors.map((doctor) => ({
+    _id: doctor._id,
+    name: doctor.name,
+  }));
+}
+
+export async function getOperatorAnalyticsReport(
+  ownerId: ObjectId,
+  query: AnalyticsRangeQuery,
+): Promise<OperatorAnalyticsReportDTO> {
+  // Operator identity is always derived from the authenticated owner; the
+  // provider must be approved and active to access analytics.
+  const provider = await getOwnEligibleProvider(ownerId);
+  const range = resolveAnalyticsRange(query.range, query.from, query.to);
+
+  const appointmentMatch: Filter<AppointmentDocument> = {
+    providerId: provider._id,
+    startAt: { $gte: range.fromDate, $lt: range.toDateExclusive },
+  };
+  const paidMatch: Filter<TransactionDocument> = {
+    providerId: provider._id,
+    status: "paid",
+    paidAt: { $gte: range.fromDate, $lt: range.toDateExclusive },
+  };
+
+  const ratingDoctors = await getOperatorRatingDoctors(provider);
+  const ratingDoctorIds = ratingDoctors.map((doctor) => doctor._id);
+
+  const [appointmentFacets, revenueFacets, reviewStats] = await Promise.all([
+    getAppointmentFacets(appointmentMatch, range, "month"),
+    getRevenueFacets(paidMatch, range),
+    getReviewStatsByProvider(range, ratingDoctorIds),
+  ]);
+
+  const monthlyAppointmentVolume: MonthlyAppointmentVolumePoint[] =
+    appointmentFacets.trend.map((point) => ({
+      month: point.bucket,
+      appointments: point.count,
+    }));
+
+  const ratingsByDoctor: DoctorRatingAnalyticsItem[] = ratingDoctors.map(
+    (doctor) => {
+      const stats = reviewStats.get(doctor._id.toHexString());
+      return {
+        doctorId: doctor._id.toHexString(),
+        doctorName: doctor.name,
+        averageRating: stats?.averageRating ?? 0,
+        totalReviews: stats?.totalReviews ?? 0,
+      };
+    },
+  );
+
+  return {
+    scope: {
+      providerId: provider._id.toHexString(),
+      providerName: provider.name,
+      providerType: provider.providerType,
+      verificationStatus: provider.verificationStatus,
+      isActive: provider.isActive,
+    },
+    range: toAnalyticsRangeInfo(range),
+    dateBasis: DATE_BASIS,
+    totalRevenue: revenueFacets.totalRevenue,
+    currency: PAYMENT_CURRENCY,
+    paidPayments: revenueFacets.paidPayments,
+    monthlyAppointmentVolume,
+    ratingsByDoctor,
   };
 }
 

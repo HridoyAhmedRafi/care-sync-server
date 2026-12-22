@@ -92,6 +92,29 @@ export interface OperatorAnalyticsOverviewDTO {
   topDepartments: DepartmentPerformanceItem[];
 }
 
+export interface MonthlyAppointmentVolumePoint {
+  month: string;
+  appointments: number;
+}
+
+export interface DoctorRatingAnalyticsItem {
+  doctorId: string;
+  doctorName: string;
+  averageRating: number;
+  totalReviews: number;
+}
+
+export interface OperatorAnalyticsReportDTO {
+  scope: OperatorAnalyticsScope;
+  range: AnalyticsRangeInfo;
+  dateBasis: AnalyticsDateBasis;
+  totalRevenue: number;
+  currency: string;
+  paidPayments: number;
+  monthlyAppointmentVolume: MonthlyAppointmentVolumePoint[];
+  ratingsByDoctor: DoctorRatingAnalyticsItem[];
+}
+
 export interface AdminAnalyticsSummary {
   totalUsers: number;
   totalPatients: number;

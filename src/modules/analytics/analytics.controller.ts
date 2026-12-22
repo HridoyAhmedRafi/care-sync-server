@@ -8,6 +8,7 @@ import {
   getAdminAnalyticsOverview,
   getAdminAnalyticsRevenue,
   getOperatorAnalyticsOverview,
+  getOperatorAnalyticsReport,
 } from "./analytics.service.js";
 import {
   adminAnalyticsDoctorsQuerySchema,
@@ -35,6 +36,23 @@ export async function getOperatorAnalyticsOverviewHandler(
   sendSuccess(res, {
     message: "Operator analytics retrieved successfully",
     data: overview,
+  });
+}
+
+export async function getOperatorAnalyticsReportHandler(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  const query = parseWithSchema(
+    analyticsRangeQuerySchema,
+    req.query,
+    "Invalid analytics date range.",
+  );
+  const report = await getOperatorAnalyticsReport(getAuthId(req), query);
+  res.setHeader("Cache-Control", "no-store");
+  sendSuccess(res, {
+    message: "Operator analytics retrieved successfully",
+    data: report,
   });
 }
 
