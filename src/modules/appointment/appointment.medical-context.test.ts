@@ -4,24 +4,38 @@ import { ObjectId } from "mongodb";
 import { createAppointmentSchema } from "./appointment.validation.js";
 import { buildAuthorizedMedicalContextFilter } from "./appointment.service.js";
 
-test("appointment symptoms are optional and safely bounded", () => {
-  assert.deepEqual(createAppointmentSchema.parse({ slotId: "507f1f77bcf86cd799439011" }), {
-    slotId: "507f1f77bcf86cd799439011",
-    symptoms: null,
-  });
+test("appointment symptoms are required and safely bounded", () => {
+  const slotId = "507f1f77bcf86cd799439011";
+
+  for (const input of [
+    { slotId },
+    { slotId, symptoms: "" },
+    { slotId, symptoms: "   \t\n  " },
+    { slotId, symptoms: null },
+  ]) {
+    const result = createAppointmentSchema.safeParse(input);
+    assert.equal(result.success, false);
+    if (!result.success) {
+      assert.equal(
+        result.error.issues[0]?.message,
+        "Symptoms or reason for visit is required.",
+      );
+    }
+  }
+
   assert.deepEqual(
     createAppointmentSchema.parse({
-      slotId: "507f1f77bcf86cd799439011",
+      slotId,
       symptoms: "  Fever and headache  ",
     }),
     {
-      slotId: "507f1f77bcf86cd799439011",
+      slotId,
       symptoms: "Fever and headache",
     },
   );
   assert.equal(
     createAppointmentSchema.safeParse({
-      slotId: "507f1f77bcf86cd799439011",
+      slotId,
       symptoms: "x".repeat(1001),
     }).success,
     false,

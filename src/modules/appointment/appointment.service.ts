@@ -450,8 +450,14 @@ export async function claimSlotAndInsertAppointment(
 export async function bookAppointment(
   patientId: ObjectId,
   slotId: string,
-  symptoms: string | null = null,
+  symptoms: string,
 ): Promise<AppointmentDTO> {
+  const normalizedSymptoms =
+    typeof symptoms === "string" ? symptoms.trim() : "";
+  if (!normalizedSymptoms) {
+    throw new ApiError(400, "Symptoms or reason for visit is required.");
+  }
+
   const slotObjectId = toObjectId(slotId, "Selected slot was not found.");
   const slot = await slotsCollection().findOne({ _id: slotObjectId });
   if (!slot) {
@@ -503,7 +509,7 @@ export async function bookAppointment(
 
   const base: AppointmentBookingBase = {
     slotId: slot._id,
-    symptoms,
+    symptoms: normalizedSymptoms,
     patientId,
     providerId: provider._id,
     providerOwnerId: provider.ownerId,

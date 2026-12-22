@@ -36,11 +36,10 @@ export const createAppointmentSchema = z
   .object({
     slotId: objectIdString,
     symptoms: z
-      .string()
+      .string({ error: "Symptoms or reason for visit is required." })
       .trim()
-      .max(1000, "Symptoms must be at most 1000 characters")
-      .optional()
-      .transform((value) => (value ? value : null)),
+      .min(1, "Symptoms or reason for visit is required.")
+      .max(1000, "Symptoms must be at most 1000 characters"),
   })
   .strict();
 

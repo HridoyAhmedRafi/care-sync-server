@@ -38,7 +38,7 @@ let auditConfirmedAppointmentIndexSafety: () => Promise<{
 let bookAppointment: (
   patientId: ObjectId,
   slotId: string,
-  symptoms?: string | null,
+  symptoms: string,
 ) => Promise<{ id: string; status: string }>;
 let claimSlotAndInsertAppointment: (
   slot: Record<string, unknown>,
@@ -490,7 +490,11 @@ test("booking rejects when a confirmed appointment already occupies the slot", a
   });
 
   await assert.rejects(
-    bookAppointment(new ObjectId(), slot._id.toHexString()),
+    bookAppointment(
+      new ObjectId(),
+      slot._id.toHexString(),
+      "Fever and headache",
+    ),
     (error) =>
       error instanceof ApiErrorClass &&
       error.statusCode === 409 &&
@@ -655,8 +659,16 @@ test("existing slot concurrency still allows only one booking", async () => {
   });
 
   const results = await Promise.allSettled([
-    bookAppointment(new ObjectId(), slot._id.toHexString()),
-    bookAppointment(new ObjectId(), slot._id.toHexString()),
+    bookAppointment(
+      new ObjectId(),
+      slot._id.toHexString(),
+      "Fever and headache",
+    ),
+    bookAppointment(
+      new ObjectId(),
+      slot._id.toHexString(),
+      "Fever and headache",
+    ),
   ]);
 
   const fulfilled = results.filter(
@@ -696,7 +708,11 @@ test("cancelling a confirmed appointment releases the slot for legitimate rebook
     ownerId: provider.ownerId,
   });
 
-  const booked = await bookAppointment(new ObjectId(), slot._id.toHexString());
+  const booked = await bookAppointment(
+    new ObjectId(),
+    slot._id.toHexString(),
+    "Fever and headache",
+  );
   const confirmed = await updateOperatorAppointmentStatus(
     operator.userId,
     operator.userId,
@@ -723,6 +739,7 @@ test("cancelling a confirmed appointment releases the slot for legitimate rebook
   const rebooked = await bookAppointment(
     new ObjectId(),
     slot._id.toHexString(),
+    "Fever and headache",
   );
   assert.notEqual(rebooked.id, booked.id);
   assert.equal(rebooked.status, "pending");
@@ -751,7 +768,11 @@ test("appointment-code duplicate-key retry behavior remains intact for non-confl
     });
 
     await assert.rejects(
-      bookAppointment(patientId, slot._id.toHexString()),
+      bookAppointment(
+        patientId,
+        slot._id.toHexString(),
+        "Fever and headache",
+      ),
       (error) =>
         error instanceof ApiErrorClass &&
         error.statusCode === 500 &&
@@ -790,7 +811,10 @@ test("booking conflict returns a clean HTTP 409 response", async () => {
       authorization: `Bearer ${patient.token}`,
       "content-type": "application/json",
     },
-    body: JSON.stringify({ slotId: slot._id.toHexString() }),
+    body: JSON.stringify({
+      slotId: slot._id.toHexString(),
+      symptoms: "Fever and headache",
+    }),
   });
   const body = (await response.json()) as {
     success: boolean;
@@ -800,6 +824,55 @@ test("booking conflict returns a clean HTTP 409 response", async () => {
   assert.equal(body.success, false);
   assert.equal(body.message, CONFIRMED_APPOINTMENT_CONFLICT_MESSAGE);
 
+  const storedSlot = await slotsCollection.findOne({ _id: slot._id });
+  assert.equal(storedSlot?.status, "available");
+  assert.equal(storedSlot?.appointmentId, null);
+});
+
+test("booking rejects missing, empty and whitespace-only symptoms with a clear validation error", async () => {
+  const patient = await env.createAuthUser({
+    role: "user",
+    approvalStatus: "approved",
+  });
+  const provider = await seedProvider();
+  const slot = await seedSlot({
+    providerId: provider._id,
+    ownerId: provider.ownerId,
+  });
+
+  const invalidPayloads = [
+    { slotId: slot._id.toHexString() },
+    { slotId: slot._id.toHexString(), symptoms: "" },
+    { slotId: slot._id.toHexString(), symptoms: "   \t\n  " },
+  ];
+
+  for (const payload of invalidPayloads) {
+    const response = await fetch(`${apiBaseUrl}/api/v1/appointments`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${patient.token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    });
+    const body = (await response.json()) as {
+      success: boolean;
+      message: string;
+      details?: Array<{ path?: unknown[]; message?: string }>;
+    };
+    assert.equal(response.status, 400);
+    assert.equal(body.success, false);
+    assert.equal(body.message, "Invalid booking request.");
+    assert.ok(
+      body.details?.some(
+        (issue) =>
+          issue.path?.[0] === "symptoms" &&
+          issue.message === "Symptoms or reason for visit is required.",
+      ),
+    );
+  }
+
+  assert.equal(await appointmentsCollection.countDocuments({}), 0);
   const storedSlot = await slotsCollection.findOne({ _id: slot._id });
   assert.equal(storedSlot?.status, "available");
   assert.equal(storedSlot?.appointmentId, null);
